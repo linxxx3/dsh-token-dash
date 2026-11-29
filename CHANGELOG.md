@@ -4,6 +4,36 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.5.1] - 2026-11-30
+
+### 中文
+
+#### 修改
+
+**订阅卡片的「本月估算」恢复显示**
+
+- 订阅供应商卡片重新显示「本月估算」金额；此前该行始终不出现，和模型明细里的估算值对不上。
+- 卡片估算与模型明细、趋势统一口径：按当日目录价折算、缺价行不计入，OpenCode Go 卡片的估算合计与明细表逐位一致。
+
+**切换模型后的用量归属更稳**
+
+- 会话内切换模型后，缺少来源信息的用量按「最近一次请求头 → 最近的模型选择」两级信号归属，不再只认请求头。
+- 归属走回退时写入诊断记录，启动回填同时汇总回退次数，便于排查不同模型之间是否串行。
+
+### English
+
+#### Changes
+
+**Subscription card estimate restored**
+
+- Subscription cards show the "estimated this month" amount again; the line used to disappear entirely and disagreed with the per-model estimates.
+- The card now uses the same basis as the details table and trend: daily catalog prices, unpriced rows excluded, so the OpenCode Go card total matches the details table to the cent.
+
+**More reliable usage attribution after switching models**
+
+- When models are switched inside a session, usage without a source falls back from the latest request header to the latest model selection instead of relying on a single signal.
+- Fallback attribution is recorded in diagnostics and startup backfill reports the count, making it easy to check whether usage ever mixes between models.
+
 ## [2.5.0] - 2026-11-24
 
 ### 中文

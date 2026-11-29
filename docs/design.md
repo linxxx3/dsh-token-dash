@@ -216,7 +216,7 @@ flowchart TD
 
 ## 数据流
 
-- **三层归属**：`message.source`（权威）→ `request/header` 会话状态（回退）→ 模型名前缀（视图兜底）；第三层只在 VM 归因，不改 `daily.json`。
+- **三层归属**：`message.source`（权威）→ 会话归因状态（回退：`request/header` 优先，`model/selection` 次之）→ 模型名前缀（视图兜底）；第三层只在 VM 归因，不改 `daily.json`。回退命中时记录带 `attribution='fallback'`，实时入账落 `collect.usage.attr-fallback`（`provider` / `model` / `from`），`backfill` 汇总 `fallbacks` 计数——跨模型会话是否串行归因可直接由日志判定。
 - **去重**：`ingest` 按 `event.seq` + `watermarks` 幂等；`backfill` 与实时共用同一 `ingest`。
 - **缓存**：`readProviders` 按源缓存（成功 60s / 失败 10s / in-flight 复用），`429` 按 `Retry-After` 退避；读取侧的 5s 判定与后台探测见 §刷新链路与选卡口径。
 - **不重算**：`buildSummary` 的 `cost` 全部来自 `daily.json`；快照只提供 `balance` / `windows` / `currency` / `kind`，**不参与金额计算**。
@@ -358,7 +358,7 @@ docs/            本目录
 
 - **文件**：`$DSH_HOME/logs/dsh-token-dash/`，JSONL；每行带 `module` 与 `prefix: "[TD:<module>]"`，分类以 `module` 为准。
 - **模块**：`boot / slot / pricing / collect / vm / provider / update / diag / route / data` + `adapter.*`。
-- **事件**：`adapter.*` 的 `quota.ok / quota.fail / balance.* / detect.fail`；`provider.slow / cache.state / kind.stamp`；`route.forbidden`。
+- **事件**：`adapter.*` 的 `quota.ok / quota.fail / balance.* / detect.fail`；`provider.slow / cache.state / kind.stamp`；`route.forbidden`；`collect.usage.attr-fallback`（归属回退，带 `from`）。
 - **错误分类**：`errorKind`（http / timeout / network / parse / **host-timeout**）+ `httpStatus`；`host-timeout` 指宿主服务调用超 5000ms。
 - **归因**：`provider.slow` 带 `slowest`；`vm build/usage` 带 `probe` 模式（`fresh` / `bootstrap` / `background`）。
 - **脱敏**：不记 Key / orgId / 对话内容 / 响应体。

@@ -371,6 +371,15 @@ export function apply(ctx) {
         const sessionId = session?.id ?? session?.header?.id ?? 'live'
         const record = ingest(state, sessionId, event, num(session?.header?.seedLength), kindOf)
         if (record !== undefined) {
+          // 归属走回退层时必须留痕：跨模型会话里这是唯一能证明「有没有串到相邻模型」的证据
+          if (record.attribution === 'fallback') {
+            logger.info('collect', 'usage.attr-fallback', {
+              sessionId: record.sessionId,
+              provider: record.provider,
+              model: record.model,
+              from: record.attributionSource,
+            })
+          }
           // 新记录改变用量口径，缓存的 usage 结果需要重算
           usageCache.clear()
           flushReady?.schedule?.()

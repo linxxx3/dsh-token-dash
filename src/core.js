@@ -684,7 +684,7 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
 
   // #41/#42：unknown 行按模型名前缀视图层归因（不改 daily.json）；models 与 provider.usage 均为当月口径（#42 回退跨月累计）
   const unpriced = []
-  const accumulate = (providerId, modelId, row, isToday) => {
+  const accumulate = (providerId, modelId, row, isToday, dayTs) => {
     const meta = providerInfo.find((item) => normalizeProvider(item.id ?? item.provider) === providerId)
     const kind = resolveProviderKind(state, prefs, providerId, meta)
     const provider = providerMap.get(providerId) ?? providerEmpty(providerId, kind)
@@ -739,8 +739,18 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
     const tokens = num(row.input) + num(row.cacheRead) + num(row.cacheWrite) + num(row.output)
     provider.usage.monthTokens += tokens
     provider.usage.monthCost += billable ? num(row.cost) : 0
-    // 订阅行的目录价不算支出，但按「本月估算」单独累计，供订阅卡展示（D-02）
-    if (!billable) provider.usage.monthEstimate += num(row.cost)
+    // 订阅行的目录价不算支出，但按「本月估算」单独累计，供订阅卡展示（D-02）。
+    // Issue #3：订阅行存量 cost 恒 0（REQ-12），不能再读 row.cost；
+    // 改为与 buildUsage · add 完全同口径——按当日 ts 现算估算，缺价行跳过不计。
+    if (!billable) {
+      const estimatePrice = resolvePrice(modelId, providerId, dayTs)
+      if (estimatePrice !== null) {
+        provider.usage.monthEstimate += costOf({
+          ts: dayTs, provider: providerId, model: modelId,
+          input: row.input, cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output,
+        })
+      }
+    }
     provider.usage.requests += num(row.requests)
     if (isToday) {
       provider.usage.todayTokens += tokens
@@ -759,13 +769,13 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
         for (const [rawModel, row] of Object.entries(providerBucket.models ?? {})) {
           const owner = providerFromModel(rawModel)
           if (owner === null || hidden.has(owner)) continue
-          accumulate(owner, normalizeModel(rawModel), row, isToday)
+          accumulate(owner, normalizeModel(rawModel), row, isToday, Date.parse(dayKey))
         }
         continue
       }
       if (hidden.has(providerId)) continue
       for (const [rawModel, row] of Object.entries(providerBucket.models ?? {})) {
-        accumulate(providerId, normalizeModel(rawModel), row, isToday)
+        accumulate(providerId, normalizeModel(rawModel), row, isToday, Date.parse(dayKey))
       }
     }
   }
@@ -833,6 +843,8 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
     }
     provider.usage.todayCost = round2(provider.usage.todayCost)
     provider.usage.monthCost = round2(provider.usage.monthCost)
+    // 估算值与 monthCost 同步收敛到分位，保证与 /usage 明细口径逐位可对账（Issue #3）
+    provider.usage.monthEstimate = round2(provider.usage.monthEstimate ?? 0)
     return { ...provider, budget }
   })
   // 选卡口径三级回退：前端显式选择 → 最近观测 → 记账口径 → 首卡。

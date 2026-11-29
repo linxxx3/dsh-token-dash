@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   addRecord,
   buildSummary,
+  buildUsage,
   costOf,
   displayModel,
   emptyState,
@@ -317,6 +318,33 @@ test('月汇总：预算、剩余、按模型请求数', () => {
   assert.equal(deepseek.canSubscribe, false)
   assert.equal(summary.tokens.total, 1_268_000)
   assert.equal(localDayKey(now), '2026-10-31')
+})
+
+test('订阅卡 monthEstimate 按当日目录价现算，与明细估算同口径（Issue #3）', () => {
+  const state = emptyState()
+  // 2026-11-24（周二）白天的两条订阅记录；日级估算固定按当日 00:00 闲时价
+  const day = new Date(2026, 10, 24, 10, 0, 0).getTime()
+  addRecord(state, { ts: day, provider: 'opencode-go', model: 'deepseek-v4.1-flash', input: 1_000_000, cacheRead: 2_000_000, cacheWrite: 0, output: 500_000 })
+  addRecord(state, { ts: day, provider: 'zhipu', model: 'glm-5.3', input: 1_000_000, cacheRead: 2_000_000, cacheWrite: 0, output: 500_000 })
+  // now 取工作日高峰时段：若误用 now 取价，deepseek 会按峰价翻倍成 6.08
+  const now = new Date(2026, 10, 25, 10, 0, 0).getTime()
+  const info = [
+    { id: 'opencode-go', kind: 'subscription', currency: 'USD', windows: [] },
+    { id: 'zhipu', kind: 'subscription', currency: 'CNY', windows: [] },
+  ]
+  const summary = buildSummary(state, { budgets: {} }, now, info)
+  const oc = summary.providers.find((item) => item.id === 'opencode-go')
+  const zhipu = summary.providers.find((item) => item.id === 'zhipu')
+  // REQ-12 主口径不变：订阅行仍不计入 cost / 预算
+  assert.equal(oc.usage.monthCost, 0)
+  assert.equal(zhipu.usage.monthCost, 0)
+  // 估算按当日闲时价现算：deepseek-v4.1-flash（别名 deepseek-flash）闲时 1/0.02/4 → 3.04；glm-5.3 8/2/28 → 26
+  assert.equal(oc.usage.monthEstimate, 3.04)
+  assert.equal(zhipu.usage.monthEstimate, 26)
+  // 与 /usage 明细估算完全同口径
+  const usage = buildUsage(state, {}, 'all', now, info)
+  assert.equal(usage.models.find((m) => m.providerId === 'opencode-go').estimatedCost, 3.04)
+  assert.equal(usage.models.find((m) => m.providerId === 'zhipu').estimatedCost, 26)
 })
 
 test('hide 模式：provider 与模型行整体不出现在 VM', () => {

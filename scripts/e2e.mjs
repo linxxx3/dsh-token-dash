@@ -85,7 +85,11 @@ const apiProviders = [
   }),
 ]
 const subProviders = [
-  provider('zhipu', 'GLM Coding', 'subscription', 'CNY', { windows: [{ key: '5h', usedPercent: 42.5, resetAt: now + 3600_000 }, { key: 'week', usedPercent: 18.2, resetAt: now + 26 * 3600_000 }] }),
+  // Issue #3：mock 带 monthEstimate（与明细 zhipu-glm-5.3 的估算 3.42 同值），断言订阅卡渲染「本月估算」
+  provider('zhipu', 'GLM Coding', 'subscription', 'CNY', {
+    usage: { todayTokens: 12_000, monthTokens: 1_280_000, todayCost: 0.04, monthCost: 12.34, requests: 12, monthEstimate: 3.42 },
+    windows: [{ key: '5h', usedPercent: 42.5, resetAt: now + 3600_000 }, { key: 'week', usedPercent: 18.2, resetAt: now + 26 * 3600_000 }],
+  }),
   provider('moonshot', 'Kimi Coding', 'subscription', 'CNY', { windows: [{ key: '5h', usedPercent: 96, resetAt: now + 600_000 }, { key: 'week', usedPercent: 12, resetAt: now + 26 * 3600_000 }] }),
   provider('opencode-go', 'OpenCode Go', 'subscription', 'USD', {
     usage: { todayTokens: 24_000, monthTokens: 480_000, todayCost: 0, monthCost: 0, requests: 22 },
@@ -667,6 +671,9 @@ try {
   // Issue #4：卡片底部不再显示状态行（D-07）
   assert.equal((await board.getByTestId('token-dash-budget-row-deepseek-official').innerText()).includes('normal'), false, 'api card must not show a status caption')
   assert.equal((await board.getByTestId('token-dash-quota-row-opencode-go').innerText()).includes('窗'), false, 'subscription card must not show the window count')
+  // Issue #3：订阅卡「本月估算」在有估算时随卡片显示；mock 无 monthEstimate 的卡不得出现该行
+  assert.match(await board.getByTestId('token-dash-quota-row-zhipu').innerText(), /本月估算 ¥3.42/)
+  assert.equal((await board.getByTestId('token-dash-quota-row-opencode-go').innerText()).includes('本月估算'), false, 'subscription card without monthEstimate must not show the estimate caption')
   // Issue #9：四格金额不加 ≈（口径说明只由副行承担），Issue #5 的「含估算」保留
   const costCard = await board.getByTestId('token-dash-card-cost').innerText()
   assert.equal(costCard.includes('≈'), false, 'total cost must not carry the ≈ prefix')
