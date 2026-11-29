@@ -32,6 +32,8 @@ tools/preview/
     page-p1.html        # P1 底栏 Pill 状态页（设计稿）
     page-p2.html        # P2 浮层：按量 / 订阅两种（设计稿）
     page-p3.html        # P3 整页：两表 + 两格卡 + 明细 + 胶囊（设计稿）
+    readme-p1.html      # README 图：P1 API / 订阅 2 态
+    readme-p2.html      # README 图：P2 API / 订阅 2 态
   drafts/               # 探索稿：允许粗糙，定稿后移入 templates/
 ```
 
@@ -43,6 +45,9 @@ npm run preview cards-api
 npm run preview page-p1          # 页面级设计稿：P1 / P2 / P3
 npm run preview page-p2
 npm run preview page-p3
+npm run preview readme-p1         # README 用 2 态图
+npm run preview readme-p2
+npm run preview:publish readme-p1 -- --width 720   # 1440 宽（2x）
 npm run preview drafts/explore   # → .tmp/preview/draft-explore.html
 npm run preview ring -- --png    # 需要静态图时再截 → ring.png（2x）
 npm run preview ring -- --png --scale 3
@@ -50,6 +55,7 @@ npm run preview:publish ring     # → docs/pic/ring.png（仅定稿）
 ```
 
 - `cards-api` 的预算输入框可直接改值，环、状态与计划余额即时重算，用于验证阈值与超支表现。
+- `--width <n>` 指定 CSS 视口宽（默认 1000）；PNG 实际宽 = n × scale（默认 2）。
 
 ## 整页设计稿
 
@@ -59,9 +65,9 @@ npm run preview:publish ring     # → docs/pic/ring.png（仅定稿）
 npm run preview page-p3            # IDE 打开 .tmp/preview/page-p3.html
 ```
 
-它们与组件模板同属「设计态」，不代表当前 `client.js` 的实现。实现侧的 README 截图仍由 `npm run shots` 产出。
+它们与组件模板同属「设计态」，不代表当前 `client.js` 的实现。`readme-p1|p2.html` 是 README 配图专用 2 态版（API / 订阅）；实现侧截图仍由 `npm run shots` 产出。
 
-页宽为 `100% / max-width 952`，卡片随可用宽度自动换行：1000 宽订阅 4 列、760 宽 3 列、520 宽 2 列；明细表在窄屏走内部横向滚动，整页不出现横向滚动。
+设计页页宽为 `100% / max-width 952`，卡片随可用宽度自动换行：1000 宽订阅 4 列、760 宽 3 列、520 宽 2 列；明细表在窄屏走内部横向滚动，整页不出现横向滚动。`readme-p1|p2` 是 README 专用 2 态图，页宽分别用 430 / 800，渲染时加 `--width 720` 输出 1440 宽。
 
 ## 模板对照
 
@@ -74,8 +80,12 @@ npm run preview page-p3            # IDE 打开 .tmp/preview/page-p3.html
 | `page-p1.html` | §3 P1 Pill | final | 8 种形态（normal/warn/over/未设置/无余额/2窗/3窗/临界） |
 | `page-p2.html` | §4 P2 浮层 | final | 按量（四列主区）/ 订阅（窗口行 + 剩余·倒计时）两种形态 |
 | `page-p3.html` | §5 P3 整页 | final | 两表 + 两格卡 + 8 列明细 + 设置胶囊 |
+| `readme-p1.html` | §3 P1 Pill | final | README 用 2 态（API / 订阅三窗） |
+| `readme-p2.html` | §4 P2 浮层 | final | README 用 2 态（API / 订阅三窗） |
 
 新增模板时补一行；状态用 `draft` / `final`，不写具体日期。
+
+`readme-p1|p2.html` 只保留 API / 订阅两态，用于 README 配图；`page-p1|p2.html` 继续保留全量状态页。
 
 ## 改动联动
 

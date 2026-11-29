@@ -25,13 +25,14 @@ const value = (name, fallback) => {
 let template = 'ring'
 for (let index = 0; index < argv.length; index += 1) {
   const item = argv[index]
-  if (item === '--scale') { index += 1; continue }
+  if (item === '--scale' || item === '--width') { index += 1; continue }
   if (!item.startsWith('--')) { template = item; break }
 }
 
 const publish = flag('--publish')
 const wantPng = flag('--png') || publish
 const scale = Number(value('--scale', '2')) || 2
+const viewportWidth = Number(value('--width', '1000')) || 1000
 const columns = columnCount()
 const card = cardWidth(SPEC.layout.contentWidth, columns, SPEC.layout.gap)
 
@@ -130,7 +131,7 @@ if (!wantPng) {
     const bottom = pageNode === null ? 0 : pageNode.getBoundingClientRect().bottom
     return Math.ceil(bottom + 24)
   })
-  await page.setViewportSize({ width: 1000, height: Math.max(200, contentHeight) })
+  await page.setViewportSize({ width: viewportWidth, height: Math.max(120, contentHeight) })
   await page.waitForTimeout(100)
   const pngPath = join(tmpDir, `${outName}.png`)
   await page.screenshot({ path: pngPath, fullPage: true })

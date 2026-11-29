@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>P1 输入框底栏右侧 Pill（README 图）</title>
+<style>
+  :root { /*__SPEC_CSS__*/ }
+  /*__BASE_CSS__*/
+  body { padding: 32px 24px; background: #151517; }
+  .page { width: 100%; max-width: 430px; margin: 0 auto; zoom: 1.25; }
+
+  .rows { display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .row .k { width: 96px; flex: none; font-size: 11px; color: var(--weak); }
+  .row .demo { display: flex; align-items: center; gap: 10px; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+    border-radius: 999px; border: 1px solid var(--border); font-size: 12px;
+    line-height: 16px; box-sizing: border-box;
+    font-variant-numeric: tabular-nums; color: var(--text); background: rgba(255, 255, 255, .04);
+  }
+  .pill .tag { font-weight: 600; }
+  .pill .label { color: var(--muted); }
+  .pill .seg { display: inline-flex; align-items: center; gap: 4px; }
+  .pill .caret { color: var(--muted); font-size: 10px; }
+  /* 订阅段：窗口组之间由本容器的 gap 决定，pill 的 gap 只发生一次（单侧留白 7px） */
+  .subgroup { display: inline-flex; align-items: center; gap: 4px; }
+  .subgroup .sep { color: var(--weak); }
+  .inline { display: inline-flex; align-items: center; gap: 4px; }
+  /* 环下移 0.75px：让环墨迹中心 12.75 对齐文字墨迹中心 12.58（Issue #1） */
+  .inline svg { position: relative; top: 0.75px; }
+  .inline b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .inline b.normal { color: var(--ok); }
+  .inline b.warn { color: var(--warn); }
+  .inline b.critical { color: var(--error); }
+  .inline b.empty { color: var(--weak); }
+
+  .legend { margin: 24px 0 0; font-size: 11px; color: var(--weak); line-height: 18px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="rows" id="rows"></div>
+</div>
+
+<script>
+  window.__SPEC__ = /*__SPEC_JSON__*/
+</script>
+<script>
+/*__RING_JS__*/
+</script>
+<script>
+  const { p1, criticalApi, criticalSub } = window.__SPEC__.ring
+
+  const inline = (percent, critical) => {
+    const state = percent === null ? 'empty' : ringStateOf(percent, critical)
+    const text = percent === null ? '—' : `${percent.toFixed(1)}%`
+    return `<span class="inline">${ringSvg(p1.size, p1.stroke, percent, state)}<b class="${state}">${text}</b></span>`
+  }
+
+  const apiPill = ({ percent, critical = criticalApi, today = '¥0.16', balance = '¥87.66' }) => `
+    <span class="pill">
+      <span class="tag">[API]</span>
+      <span class="seg"><span class="label">预算</span>${inline(percent, critical)}</span>
+      <span class="seg"><span class="label">今日</span><b>${today}</b></span>
+      <span class="seg"><span class="label">余额</span><b>${balance}</b></span>
+      <span class="caret">⌄</span>
+    </span>`
+
+  // 分隔符用 U+30FB 且不带两侧空格：空格会把盒子撑宽，使单侧视觉留白从 7px 涨到 12px（Issue #1）
+  const subPill = (windows) => `
+    <span class="pill">
+      <span class="tag">[订阅]</span>
+      <span class="subgroup">
+        <span class="seg"><span class="label">5h</span>${inline(windows[0], criticalSub)}</span>
+        ${windows[1] === undefined ? '' : `<span class="sep">・</span><span class="seg"><span class="label">周</span>${inline(windows[1], criticalSub)}</span>`}
+        ${windows[2] === undefined ? '' : `<span class="sep">・</span><span class="seg"><span class="label">月</span>${inline(windows[2], criticalSub)}</span>`}
+      </span>
+      <span class="caret">⌄</span>
+    </span>`
+
+  const rows = [
+    ['API', apiPill({ percent: 91.9 })],
+    ['订阅', subPill([42.5, 18.2, 3])],
+  ]
+
+  document.getElementById('rows').innerHTML = rows
+    .map(([label, pill]) => `<div class="row"><span class="k">${label}</span><span class="demo">${pill}</span></div>`)
+    .join('')
+</script>
+</body>
+</html>
