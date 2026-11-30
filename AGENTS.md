@@ -13,7 +13,7 @@
 | 用户说明 / 变更历史 | `README.md` / `README.en.md` | `CHANGELOG.md`、`docs/pic/` |
 | 组件预览 / 草图 | `tools/preview/README.md` | `tools/preview/spec.mjs`、`tools/preview/templates/` |
 | 假数据 / 截图 | `tools/mock/AGENTS.md` | `tools/mock/fixtures.mjs`、`tools/mock/shots.mjs` |
-| Skill 维护 | `.agents/skills/`（项目） | `D:\Projects\Context-Engineer\skills\`（全局真源） |
+| Skill 维护 | `.agents/skills/`（项目） | `D:\ZProjects\Context-Engineer\skills\`（全局真源） |
 
 - active plan / checklist 不在此复制，进目录后按文件头状态判断，避免本文件与文档状态漂移。
 
@@ -54,7 +54,7 @@
 ### 4.3 Skill 归属
 
 - 项目 skill 只放仓库 `.agents/skills/`，不复制到用户层。
-- 全局 skill 真源只放 `D:\Projects\Context-Engineer\skills\`；`~/.agents/skills/<name>` 用 junction 指向 CE，不保留副本。
+- 全局 skill 真源只放 `D:\ZProjects\Context-Engineer\skills\`；`~/.agents/skills/<name>` 用 junction 指向 CE，不保留副本。
 - 新增或修改全局 skill 在 CE 内完成再建 junction；项目 skill 与全局 skill 不混放。
 
 ## 5. 验证、提交与版本
