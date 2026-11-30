@@ -37,8 +37,6 @@
 
 ## 页面预览
 
-> P1 / P2 为设计稿渲染，P3 为示例数据截图；点击任意图片查看原图。
-
 <p align="center">
   <a href="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/readme-p1.png"><img src="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/readme-p1.png" alt="P1 输入框 Pill" width="60%" /></a>
 </p>
