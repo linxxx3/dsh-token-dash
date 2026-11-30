@@ -37,8 +37,6 @@ Providers without a key get no card. A failed query keeps the last value and mar
 
 ## Preview
 
-> Screenshots use mock data; click any image to open the full-size version.
-
 <p align="center">
   <a href="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/en/pill-api.png"><img src="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/en/pill-api.png" alt="P1 Pill - API usage" width="49%" /></a>
   <a href="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/en/pill-sub.png"><img src="https://raw.githubusercontent.com/spartawhy117/dsh-token-dash/main/docs/pic/en/pill-sub.png" alt="P1 Pill - subscription" width="49%" /></a>
