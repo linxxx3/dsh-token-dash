@@ -134,5 +134,5 @@ npm run pack                # 生成发布 tarball
 - [dsh-spend](https://github.com/nonewind/dsh-spend)
 - [dsh-stats-panel](https://github.com/zhang-jiazhi/dsh-stats-panel)
 - [DshCockpit](https://github.com/Lxiayu/DshCockpit)
-- [shy3130/dsh-quota](https://github.com/shy3130/dsh-quota)（OpenCode Go / 缓存结构参考）
-- [InvisibleSirius/dsh-quota-dashboard](https://github.com/InvisibleSirius/dsh-quota-dashboard)（多 provider 源表参考）
+- [shy3130/dsh-quota](https://github.com/shy3130/dsh-quota)
+- [InvisibleSirius/dsh-quota-dashboard](https://github.com/InvisibleSirius/dsh-quota-dashboard)

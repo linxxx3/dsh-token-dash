@@ -136,5 +136,5 @@ Attribution and billing semantics learned from these community plugins:
 - [dsh-spend](https://github.com/nonewind/dsh-spend)
 - [dsh-stats-panel](https://github.com/zhang-jiazhi/dsh-stats-panel)
 - [DshCockpit](https://github.com/Lxiayu/DshCockpit)
-- [shy3130/dsh-quota](https://github.com/shy3130/dsh-quota) (OpenCode Go / cache structure reference)
-- [InvisibleSirius/dsh-quota-dashboard](https://github.com/InvisibleSirius/dsh-quota-dashboard) (multi-provider table reference)
+- [shy3130/dsh-quota](https://github.com/shy3130/dsh-quota)
+- [InvisibleSirius/dsh-quota-dashboard](https://github.com/InvisibleSirius/dsh-quota-dashboard)
