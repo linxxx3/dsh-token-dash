@@ -72,6 +72,8 @@ const apiProviders = [
   provider('openrouter', 'OpenRouter', 'api', 'USD', { currencySource: 'snapshot', budget: budget(50, 'USD', 19, 0.38), balance: { amount: 7.66, status: 'ok', currency: 'USD', updatedAt: now } }),
   // 未声明币种的自填 provider：卡片应标「按社区表 CNY」
   provider('siliconflow', 'siliconflow', 'api', 'CNY', { currencySource: 'community', budget: budget(100, 'CNY', 1.24, 0.0124) }),
+  // 区域徽标也出现在按量卡：Qwen 凭据名决定区域；其余按量卡不声明 regions，不应渲染徽标
+  provider('qwen', '通义千问', 'api', 'USD', { currencySource: 'snapshot', regions: ['cn', 'global'], region: 'global', regionSource: 'hint', budget: budget(100, 'USD', 3.2, 0.032) }),
   // 额度 + 购买余额 + 周期 + 渠道用量；速率限制时保留旧值并标「限流中」
   provider('ollama', 'Ollama', 'api', 'USD', {
     currencySource: 'snapshot',
@@ -303,6 +305,7 @@ try {
   const readUpdate = async (refresh = true) =>
     (await (await fetch(`${base}/token-dash/api/update${refresh ? '?refresh=1' : ''}`)).json()).data
   const updateFirst = await readUpdate()
+  assert.ok(updateFirst !== undefined, 'update API must return data (check registry reachability)')
   assert.equal(updateFirst.published, true, 'package is published on npm')
   assert.equal(updateFirst.current, '2.1.0', 'current version must honour TOKEN_DASH_CURRENT_VERSION')
   // 断言「latest 来自真实 registry」而不是钉死某个历史版本：发版后该值会随 npm latest 前移。
@@ -726,6 +729,20 @@ try {
   assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /手动 · 国内/)
   const regionPrefs = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
   assert.deepEqual(regionPrefs.providerRegion, { minimax: 'cn' })
+  // 按量卡同样有徽标：Qwen（有 regions）可切三态，DeepSeek（无 regions）不渲染
+  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /自动 · 国际/)
+  assert.equal(await board.getByTestId('token-dash-region-deepseek-official').count(), 0, 'API cards without regions must not show the region chip')
+  await board.getByTestId('token-dash-region-qwen').click()
+  await page.waitForTimeout(200)
+  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /手动 · 国内/)
+  await board.getByTestId('token-dash-region-qwen').click()
+  await page.waitForTimeout(200)
+  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /手动 · 国际/)
+  await board.getByTestId('token-dash-region-qwen').click()
+  await page.waitForTimeout(200)
+  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /自动 · 国际/)
+  const regionPrefs2 = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
+  assert.deepEqual(regionPrefs2.providerRegion, { minimax: 'cn' })
   // 费用列统一 ≈：订阅行与 api 行同一形态，且不再出现「预估」（订阅估算 Issue #2）
   for (const [id, expectText] of [
     ['token-dash-detail-row-zhipu-glm-5.3', '≈¥3.42'],
@@ -888,37 +905,86 @@ try {
   )
   assert.equal(await board.getByTestId('token-dash-trend-legend').count(), 1, 'dual axis must show a legend')
 
-  // 双币柱级悬停（Issue #2）：同一天两根柱高度不同，USD / CNY 各自对齐，
-  // 不能停在槽中心或永远按 CNY 柱高。
+  // 双币按最近柱命中（Issue #2）：整列（柱中心 / 1px gap / 短柱上方 / 零高柱）都可命中，
+  // 虚线必须落在某根柱中心，不能再回退到日期槽中心。
   const dualDay = '2026-10-30'
-  for (const code of ['USD', 'CNY']) {
-    const bar = board.getByTestId(`token-dash-trend-bar-${dualDay}-${code}`)
-    const barBox = await bar.boundingBox()
-    assert.ok(barBox !== null && barBox.height > 0, `${code} bar must have a visible height`)
-    await bar.dispatchEvent('mouseover')
-    await bar.dispatchEvent('mouseenter')
+  await board.getByTestId('token-dash-trend-plot-area').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(150)
+  const dualPlotBox = await board.getByTestId('token-dash-trend-plot-area').boundingBox()
+  assert.ok(dualPlotBox !== null, 'plot area must be laid out')
+  const barBoxOf = async (day, code) => {
+    const box = await board.getByTestId(`token-dash-trend-bar-${day}-${code}`).boundingBox()
+    assert.ok(box !== null, `${day}-${code} bar must be laid out`)
+    return box
+  }
+  const readHover = async () => {
     const line = board.getByTestId('token-dash-trend-hover-line')
     await line.waitFor({ state: 'visible', timeout: 400 })
     const [lineBox, dotBox] = await Promise.all([
       line.boundingBox(),
       board.getByTestId('token-dash-trend-hover-dot').boundingBox(),
     ])
-    assert.ok(lineBox !== null && dotBox !== null, `${code} hover line / dot must be laid out`)
-    const lineCenter = lineBox.x + lineBox.width / 2
-    const barCenter = barBox.x + barBox.width / 2
-    assert.ok(Math.abs(lineCenter - barCenter) <= 2,
-      `${code} hover line center ${lineCenter} should match bar center ${barCenter}`)
-    const dotCenter = dotBox.y + dotBox.height / 2
-    assert.ok(Math.abs(dotCenter - barBox.y) <= 2,
-      `${code} hover dot ${dotCenter} should sit on bar top ${barBox.y}`)
-    assert.match(await board.getByTestId('token-dash-trend-hover-tip').innerText(), /2026-10-30 · ¥[\d,.]+ · \$[\d,.]+/)
+    assert.ok(lineBox !== null && dotBox !== null, 'hover line / dot must be laid out')
+    return {
+      lineCenter: lineBox.x + lineBox.width / 2,
+      dotCenter: dotBox.y + dotBox.height / 2,
+      tip: await board.getByTestId('token-dash-trend-hover-tip').innerText(),
+    }
   }
+  const expectBar = (hover, barBox, label) => {
+    const barCenter = barBox.x + barBox.width / 2
+    assert.ok(Math.abs(hover.lineCenter - barCenter) <= 1,
+      `${label} line ${hover.lineCenter} should be bar center ${barCenter}`)
+    assert.ok(Math.abs(hover.dotCenter - barBox.y) <= 2,
+      `${label} dot ${hover.dotCenter} should sit on bar top ${barBox.y}`)
+    assert.match(hover.tip, /2026-10-30 · ¥[\d,.]+ · \$[\d,.]+/)
+  }
+
+  const cnyBox = await barBoxOf(dualDay, 'CNY')
+  const usdBox = await barBoxOf(dualDay, 'USD')
+  assert.ok(cnyBox.height > 0 && usdBox.height > 0, 'dual bars must both have height')
+
+  await page.mouse.move(cnyBox.x + cnyBox.width / 2, cnyBox.y + cnyBox.height / 2)
+  await page.waitForTimeout(80)
+  expectBar(await readHover(), cnyBox, 'CNY center')
+
+  await page.mouse.move(usdBox.x + usdBox.width / 2, usdBox.y + usdBox.height / 2)
+  await page.waitForTimeout(80)
+  expectBar(await readHover(), usdBox, 'USD center')
+
+  // 1px 间隙：最近柱胜出，不能回到槽中心
+  const dualSlotBox = await board.getByTestId(`token-dash-trend-slot-${dualDay}`).boundingBox()
+  assert.ok(dualSlotBox !== null)
+  await page.mouse.move((cnyBox.x + cnyBox.width + usdBox.x) / 2, dualPlotBox.y + dualPlotBox.height - 24)
+  await page.waitForTimeout(80)
+  const gapHover = await readHover()
+  const gapCny = Math.abs(gapHover.lineCenter - (cnyBox.x + cnyBox.width / 2))
+  const gapUsd = Math.abs(gapHover.lineCenter - (usdBox.x + usdBox.width / 2))
+  assert.ok(Math.min(gapCny, gapUsd) <= 1, `gap hover should pick a bar center: ${gapHover.lineCenter}`)
+  const gapBar = gapCny <= gapUsd ? cnyBox : usdBox
+  assert.ok(Math.abs(gapHover.dotCenter - gapBar.y) <= 2, 'gap hover dot should follow the chosen bar')
+  assert.ok(Math.abs(gapHover.lineCenter - (dualSlotBox.x + dualSlotBox.width / 2)) > 2,
+    `gap hover must not fall back to slot center ${dualSlotBox.x + dualSlotBox.width / 2}`)
+
+  // 短柱上方空白：仍按指针 x 选该列
+  await page.mouse.move(cnyBox.x + cnyBox.width / 2, dualPlotBox.y + 8)
+  await page.waitForTimeout(80)
+  expectBar(await readHover(), cnyBox, 'above short CNY bar')
+
+  // 零高柱列：高度 0 也应可选，圆点贴基线
+  const zeroBarBox = await barBoxOf('2026-10-31', 'CNY')
+  await page.mouse.move(zeroBarBox.x + zeroBarBox.width / 2, dualPlotBox.y + 20)
+  await page.waitForTimeout(80)
+  const zeroHover = await readHover()
+  assert.ok(Math.abs(zeroHover.lineCenter - (zeroBarBox.x + zeroBarBox.width / 2)) <= 1, 'zero bar line should follow its column')
+  assert.ok(Math.abs(zeroHover.dotCenter - zeroBarBox.y) <= 2, 'zero bar dot should sit on the baseline')
 
   await jsClick(board.getByTestId('token-dash-card-tokens'))
   await page.waitForTimeout(120)
   const detailTable = board.getByTestId('token-dash-detail-table')
   const detailBox = await detailTable.boundingBox()
-  assert.ok(detailBox !== null && trendBox !== null && detailBox.y > trendBox.y + trendBox.height, 'detail table should be below the trend chart')
+  const detailTrendBox = await trend.boundingBox()
+  assert.ok(detailBox !== null && detailTrendBox !== null && detailBox.y > detailTrendBox.y + detailTrendBox.height, 'detail table should be below the trend chart')
   assert.match(await detailTable.innerText(), /费用/)
   assert.equal(await board.locator('[data-testid^=token-dash-detail-row-]').count(), models.length)
   assert.equal(await board.getByTestId('token-dash-board-head-refresh').count(), 1)
@@ -1233,7 +1299,7 @@ try {
   console.log('[e2e] UI assertions passed')
 
   // L4 真实调用采样（opt-in）：用真实 Key 发一次极短请求，再走本仓计价链验证可出价。
-  // 默认跳过；限额与安全约束见 docs/plan/active/feature_third_party_provider_pricing.md §5.1。
+  // 默认跳过。
   if (process.env.TOKEN_DASH_E2E_LIVE === '1') {
     const key = process.env.DSH_E2E_LIVE_KEY
     const baseUrl = (process.env.DSH_E2E_LIVE_BASE_URL ?? 'https://api.deepseek.com').replace(/\/+$/, '')

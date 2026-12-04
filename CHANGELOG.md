@@ -4,6 +4,61 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.6.0-local.4] - 2026-12-05
+
+> 本地构建，未发布
+
+### 中文
+
+#### 新增
+
+**供应商区域切换**
+
+- GLM / Kimi / Qwen 的卡片顶部新增区域徽标：在「自动 / 国内 / 国际」之间切换，选择写入本地设置并重启保持；切换后立即重查，币种与费用估算口径跟随所选区域。
+- GLM 支持按宿主 `zai-coding-cn` 槽位保存的 `ZAI_CODING_CN_API_KEY`；此前用该名字保存的 Key 不会被识别。
+- Qwen 首次显示区域徽标：`DASHSCOPE_INTL_API_KEY` 识别为国际站，其余 Key 名按国内站。
+
+#### 修改
+
+- GLM 国内主域改为 `open.bigmodel.cn`，`bigmodel.cn` 作为同区备域。
+- 按量卡与订阅卡共用同一个区域徽标；没有区域能力的卡片外观不变。
+- GLM 查询失败不再笼统归为「解析失败」：Key / 区域不匹配与响应结构变化分开记录，排障时可区分。
+
+### English
+
+#### Added
+
+**Provider region switch**
+
+- GLM / Kimi / Qwen cards now carry a region badge cycling auto / China / global; the choice is stored in local settings, survives restarts, refreshes immediately, and drives the billing currency and cost estimates.
+- GLM now reads `ZAI_CODING_CN_API_KEY`, the credential name DSH uses for its `zai-coding-cn` provider.
+- Qwen shows a region badge for the first time: `DASHSCOPE_INTL_API_KEY` maps to global, other key names to China.
+
+#### Changes
+
+- GLM's China primary host is now `open.bigmodel.cn`, with `bigmodel.cn` kept as a same-region fallback.
+- API cards and subscription cards share the same region badge; cards without region support are unchanged.
+- GLM failures no longer collapse into a parse error: auth / region mismatch is recorded separately from response structure changes.
+## [2.6.0-local.3] - 2026-12-05
+
+> 本地构建，未发布
+
+### 中文
+
+#### 修改
+
+**双币费用趋势**
+
+- 双币悬停改为按最近柱命中：鼠标在两根柱之间、短柱上方或零高柱列时，虚线 / 圆点跟随更近的 CNY / USD 柱，不再回到日期槽中心。
+
+### English
+
+#### Changes
+
+**Dual-currency cost trend**
+
+- Dual-currency hover now follows the nearest bar: over the gap, above a short bar or over a zero-height column, the guide line and dot follow the closer CNY / USD bar instead of snapping to the category center.
+
 ## [2.6.0-local.2] - 2026-12-05
 
 > 本地构建，未发布

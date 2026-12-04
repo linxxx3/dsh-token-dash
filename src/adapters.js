@@ -3,7 +3,13 @@
  * the reference plugins; do not invent fields or percentages.
  */
 import { normalizeProvider, providerCurrency, providerLabel } from './providers.js'
-import { PROVIDER_SOURCES } from './quota-sources.js'
+import {
+  GLM_QUOTA_CN,
+  KIMI_USAGES_CN,
+  MOONSHOT_BALANCE_CN,
+  PROVIDER_SOURCES,
+  REGION_PROFILES,
+} from './quota-sources.js'
 
 const TIMEOUT = 6000
 // 宿主服务调用没有内置超时（2026-11-23：deepseekAccount.getBalance 曾挂起 30s）。
@@ -28,11 +34,13 @@ async function withHostTimeout(promise, label) {
     clearTimeout(timer)
   }
 }
-const GLM_QUOTA = 'https://bigmodel.cn/api/monitor/usage/quota/limit'
-const KIMI_USAGES = 'https://api.kimi.com/coding/v1/usages'
+// 区域端点在 quota-sources.js 的 REGION_PROFILES 里；这里保留 CN 主域别名给旧导出与测试用
+const GLM_QUOTA = GLM_QUOTA_CN
+const KIMI_USAGES = KIMI_USAGES_CN
 // 社区与官方 CLI 实测：缺该身份头时 usages 可能直接 404（Issue #1）
 const KIMI_UA = 'KimiCLI/1.6'
-const KIMI_BALANCE = 'https://api.moonshot.cn/v1/users/me/balance'
+const KIMI_BALANCE = MOONSHOT_BALANCE_CN
+const REGION_IDS = ['cn', 'global']
 const OPENROUTER_CREDITS = 'https://openrouter.ai/api/v1/credits'
 
 export function clampPercent(value) {
@@ -192,23 +200,99 @@ async function deepseek(ctx) {
   }
 }
 
+function sourceOf(id) {
+  return PROVIDER_SOURCES.find((item) => item.id === id)
+}
+
+function regionProfileOf(providerId, region) {
+  return REGION_PROFILES[providerId]?.[region]
+}
+
+/** 解析 refs 中所有可用 Key（用于按区域挑凭据）。 */
+async function resolveKeys(ctx, names) {
+  const keys = []
+  for (const name of names) {
+    const hit = await resolveKey(ctx, [name])
+    if (hit !== undefined) keys.push(hit)
+  }
+  return keys
+}
+
+/**
+ * 区域只来自三个来源：prefs.providerRegion → 凭据名 hint → 默认 cn。
+ * 不看响应判断（GLM 恒 200、Kimi 401 不指向区域、Qwen 无请求），MiniMax 例外。
+ */
+function resolveRegion(providerId, names, source, prefs) {
+  const manual = prefs?.providerRegion?.[providerId]
+  if (manual === 'cn' || manual === 'global') return { region: manual, source: 'manual' }
+  const hinted = names.map((name) => source?.hint?.[name]).find((region) => region !== undefined)
+  if (hinted !== undefined) return { region: hinted, source: 'hint' }
+  return { region: 'cn', source: 'default' }
+}
+
+/** hint 命中该区的 Key 优先；该区没有对应凭据时退回第一把，切错区由鉴权失败暴露。 */
+function pickKey(keys, source, region) {
+  return keys.find((key) => source?.hint?.[key.name] === region) ?? keys[0]
+}
+
+/** GLM 恒 200：鉴权与业务失败都在 body 里，code 0 / 200 视为成功。 */
+function glmBusinessError(body) {
+  const code = Number(body?.code)
+  if (Number.isFinite(code) && code !== 0 && code !== 200) {
+    const kind = code === 401 || code === 403 || code === 1001 ? 'auth' : 'business'
+    return { kind, bodyCode: code }
+  }
+  if (body?.success === false) return { kind: 'business' }
+  return null
+}
+
+/** 同区主域失败按回退矩阵换备域；不跨区。 */
+async function requestFirstOk(urls, headers, timeoutMs) {
+  const list = Array.isArray(urls) ? urls : []
+  let lastError
+  for (const [index, url] of list.entries()) {
+    try {
+      return await requestJson(url, headers, timeoutMs)
+    } catch (error) {
+      lastError = error
+      if (index === list.length - 1 || isFallbackError(error) !== true) throw error
+    }
+  }
+  throw lastError ?? new Error('no-endpoint')
+}
+
 async function glm(ctx, prefs) {
-  const key = await resolveKey(ctx, ['ZHIPU_API_KEY', 'GLM_API_KEY', 'ZAI_API_KEY'])
-  if (key === undefined) return null
+  const source = sourceOf('zhipu')
+  const keys = await resolveKeys(ctx, ['ZAI_CODING_CN_API_KEY', 'ZHIPU_API_KEY', 'GLM_API_KEY', 'ZAI_API_KEY'])
+  if (keys.length === 0) return null
+  const resolved = resolveRegion('zhipu', keys.map((key) => key.name), source, prefs)
+  const key = pickKey(keys, source, resolved.region)
+  const profile = regionProfileOf('zhipu', resolved.region) ?? { currency: 'CNY', quota: [GLM_QUOTA] }
+  const currency = profile.currency
+  const base = {
+    id: 'zhipu',
+    currency,
+    region: resolved.region,
+    regions: source?.regions ?? REGION_IDS,
+    regionSource: resolved.source,
+  }
   const mode = prefs?.billingModes?.zhipu
-  if (mode === 'api') return { id: 'zhipu', kind: 'api', mode: 'api', currency: 'CNY' }
+  if (mode === 'api') return { ...base, kind: 'api', mode: 'api' }
   // 手动覆盖为订阅时，quota 失败/无窗口仍保留订阅卡（显示“套餐查询失败”），不回落 api。
-  const subscriptionFallback = mode === 'subscription'
-    ? { id: 'zhipu', name: 'GLM Coding', kind: 'subscription', mode: 'subscription', currency: 'CNY', plans: [] }
-    : null
+  const subscription = { ...base, name: 'GLM Coding', kind: 'subscription', mode: 'subscription' }
+  const subscriptionFallback = mode === 'subscription' ? { ...subscription, plans: [] } : null
+  const unknown = { ...base, kind: 'api', mode: 'unknown' }
   try {
-    const body = await requestJson(GLM_QUOTA, { authorization: key.value })
+    const body = await requestFirstOk(profile.quota, { authorization: key.value })
+    // 鉴权 / 业务失败都是 200 + body.code（GLM 恒 200），必须先分类再看窗口
+    const business = glmBusinessError(body)
+    if (business !== null) return { ...(subscriptionFallback ?? unknown), _quotaError: business }
     const windows = parseGlmQuota(body)
-    if (windows.length > 0) return { id: 'zhipu', name: 'GLM Coding', kind: 'subscription', mode: 'subscription', currency: 'CNY', plans: windows }
+    if (windows.length > 0) return { ...subscription, plans: windows }
     // 响应可解析但无窗口：解析问题（quota.parse），非网络错误
-    return { ...(subscriptionFallback ?? { id: 'zhipu', kind: 'api', mode: 'unknown', currency: 'CNY' }), _quotaError: { kind: 'parse' } }
+    return { ...(subscriptionFallback ?? unknown), _quotaError: { kind: 'parse' } }
   } catch (error) {
-    return { ...(subscriptionFallback ?? { id: 'zhipu', kind: 'api', mode: 'unknown', currency: 'CNY' }), _quotaError: errorDetail(error) }
+    return { ...(subscriptionFallback ?? unknown), _quotaError: errorDetail(error) }
   }
 }
 
@@ -217,22 +301,33 @@ async function glm(ctx, prefs) {
  * 返回 { state }：'no-key'（无 Coding Key 或显式 api 模式）、'ok'（含 entry）、'fallback'（自动模式下配额失败，走按量路径）。
  */
 async function kimiCodingQuota(ctx, prefs) {
-  const coding = await resolveKey(ctx, ['KIMI_API_KEY', 'KIMI_CODING_API_KEY'])
-  if (coding === undefined) return { state: 'no-key' }
+  const source = sourceOf('moonshot')
+  const keys = await resolveKeys(ctx, ['KIMI_API_KEY', 'KIMI_CODING_API_KEY'])
+  if (keys.length === 0) return { state: 'no-key' }
   const mode = prefs?.billingModes?.moonshot
   if (mode === 'api') return { state: 'no-key' }
+  const resolved = resolveRegion('moonshot', keys.map((key) => key.name), source, prefs)
+  const key = pickKey(keys, source, resolved.region)
+  const profile = regionProfileOf('moonshot', resolved.region) ?? { currency: 'CNY', quota: [KIMI_USAGES] }
+  const base = {
+    id: 'moonshot',
+    name: 'Kimi Coding',
+    currency: profile.currency,
+    region: resolved.region,
+    regions: source?.regions ?? REGION_IDS,
+    regionSource: resolved.source,
+  }
   let quotaError = null
   try {
-    const body = await requestJson(KIMI_USAGES, { authorization: `Bearer ${coding.value}`, 'user-agent': KIMI_UA })
+    const body = await requestFirstOk(profile.quota, { authorization: `Bearer ${key.value}`, 'user-agent': KIMI_UA })
     const windows = parseKimiQuota(body)
-    if (windows.length > 0) return { state: 'ok', entry: { id: 'moonshot', name: 'Kimi Coding', kind: 'subscription', mode: 'subscription', currency: 'CNY', plans: windows } }
+    if (windows.length > 0) return { state: 'ok', entry: { ...base, kind: 'subscription', mode: 'subscription', plans: windows } }
     quotaError = { kind: 'parse' }
   } catch (error) {
     quotaError = errorDetail(error)
   }
-  if (mode === 'subscription') return { state: 'ok', entry: { id: 'moonshot', name: 'Kimi Coding', kind: 'subscription', mode: 'subscription', currency: 'CNY', plans: [], _quotaError: quotaError } }
-  return { state: 'fallback', quotaError }
-  return { state: 'fallback' }
+  if (mode === 'subscription') return { state: 'ok', entry: { ...base, kind: 'subscription', mode: 'subscription', plans: [], _quotaError: quotaError } }
+  return { state: 'fallback', quotaError, region: resolved.region, regionSource: resolved.source, currency: profile.currency }
 }
 
 async function kimi(ctx, prefs) {
@@ -240,17 +335,31 @@ async function kimi(ctx, prefs) {
   if (quota.state === 'ok') return quota.entry
   const quotaError = quota.quotaError ?? null
   const normal = await resolveKey(ctx, ['MOONSHOT_API_KEY'])
-  if (normal === undefined) return quota.state === 'no-key' ? null : { id: 'moonshot', kind: 'api', mode: 'unknown', currency: 'CNY', _quotaError: quotaError }
+  if (normal === undefined) {
+    return quota.state === 'no-key'
+      ? null
+      : { id: 'moonshot', kind: 'api', mode: 'unknown', currency: quota.currency ?? 'CNY', region: quota.region, regions: sourceOf('moonshot')?.regions ?? REGION_IDS, _quotaError: quotaError }
+  }
+  const source = sourceOf('moonshot')
+  // 余额 host 随区域：Kimi Coding 与 Moonshot 平台同区配对
+  const resolved = resolveRegion('moonshot', [normal.name], source, prefs)
+  const profile = regionProfileOf('moonshot', resolved.region) ?? { currency: 'CNY', balanceHost: KIMI_BALANCE }
+  const currency = profile.currency
+  const base = {
+    id: 'moonshot', kind: 'api', mode: 'unknown', currency,
+    region: resolved.region, regions: source?.regions ?? REGION_IDS, regionSource: resolved.source,
+    _quotaError: quotaError,
+  }
   try {
-    const body = await requestJson(KIMI_BALANCE, { authorization: `Bearer ${normal.value}` })
+    const body = await requestJson(profile.balanceHost, { authorization: `Bearer ${normal.value}` })
     const amount = Number(body?.data?.available_balance)
     const ok = Number.isFinite(amount)
     return {
-      id: 'moonshot', kind: 'api', mode: 'unknown', currency: 'CNY', _quotaError: quotaError,
-      balance: { amount: ok ? amount : null, status: ok ? 'ok' : 'error', currency: 'CNY', updatedAt: Date.now(), ...(ok ? {} : { _error: { kind: 'parse' } }) },
+      ...base,
+      balance: { amount: ok ? amount : null, status: ok ? 'ok' : 'error', currency, updatedAt: Date.now(), ...(ok ? {} : { _error: { kind: 'parse' } }) },
     }
   } catch (error) {
-    return { id: 'moonshot', kind: 'api', mode: 'unknown', currency: 'CNY', _quotaError: quotaError, _error: errorDetail(error), balance: { amount: null, status: 'error', currency: 'CNY', updatedAt: Date.now() } }
+    return { ...base, _error: errorDetail(error), balance: { amount: null, status: 'error', currency, updatedAt: Date.now() } }
   }
 }
 
@@ -266,13 +375,18 @@ async function openrouter(ctx) {
   }
 }
 
-/** Qwen 仅按量；国际站 Key（DASHSCOPE_INTL_API_KEY）按 USD，其余 CNY。无 quota 请求。 */
-async function qwen(ctx) {
-  const key = await resolveKey(ctx, ['DASHSCOPE_INTL_API_KEY', 'DASHSCOPE_API_KEY', 'QWEN_API_KEY'])
-  if (key === undefined) return null
-  const intl = key.name === 'DASHSCOPE_INTL_API_KEY'
-  const currency = intl ? 'USD' : 'CNY'
-  return { id: 'qwen', kind: 'api', currency, balance: { amount: null, status: 'unsupported', currency, updatedAt: Date.now() } }
+/** Qwen 仅按量；区域由凭据名决定（国际站 Key → global / USD），无请求。 */
+async function qwen(ctx, prefs) {
+  const source = sourceOf('qwen')
+  const keys = await resolveKeys(ctx, ['DASHSCOPE_INTL_API_KEY', 'DASHSCOPE_API_KEY', 'QWEN_API_KEY'])
+  if (keys.length === 0) return null
+  const resolved = resolveRegion('qwen', keys.map((key) => key.name), source, prefs)
+  const currency = regionProfileOf('qwen', resolved.region)?.currency ?? 'CNY'
+  return {
+    id: 'qwen', kind: 'api', currency,
+    region: resolved.region, regions: source?.regions ?? REGION_IDS, regionSource: resolved.source,
+    balance: { amount: null, status: 'unsupported', currency, updatedAt: Date.now() },
+  }
 }
 
 /** 区内只有「换个域名可能成功」的失败才换备域；鉴权 / 限流 / 业务错误不在此列。 */
@@ -595,6 +709,7 @@ export function toSnapshot(entry) {
     mode: entry.mode === 'subscription' || entry.mode === 'api' ? entry.mode : 'unknown',
     ...(entry.region === undefined ? {} : { region: entry.region }),
     ...(entry.regions === undefined ? {} : { regions: entry.regions }),
+    ...(entry.regionSource === undefined ? {} : { regionSource: entry.regionSource }),
     ...(entry.manualMiss === true ? { manualMiss: true } : {}),
     windows: Array.isArray(entry.windows) ? entry.windows : Array.isArray(entry.plans) ? entry.plans : [],
     error,
@@ -683,7 +798,7 @@ export function logAdapterEvents(log, providers) {
     ? {}
     : detail.kind === 'http'
       ? { errorKind: detail.kind, httpStatus: detail.status, ...(detail.retryAfter === undefined ? {} : { retryAfter: detail.retryAfter }) }
-      : { errorKind: detail.kind })
+      : { errorKind: detail.kind, ...(detail.bodyCode === undefined ? {} : { bodyCode: detail.bodyCode }) })
   for (const item of providers) {
     if (item.id === 'deepseek-official') {
       if (item.balance?.status === 'ok') info('adapter.deepseek', 'balance.ok', { amount: item.balance.amount })
@@ -693,18 +808,22 @@ export function logAdapterEvents(log, providers) {
     }
     if (item.id === 'zhipu' || item.id === 'moonshot') {
       const module = item.id === 'zhipu' ? 'adapter.glm' : 'adapter.kimi'
+      const regionInfo = regionLogMeta(item)
+      if (item.region !== undefined) info(module, 'region.pick', { region: item.region, source: item.regionSource ?? 'default', ...(regionInfo.host === undefined ? {} : { host: regionInfo.host }) })
       if (item.kind === 'subscription') {
         const windows = (item.windows ?? []).length
-        if (windows > 0) info(module, 'quota.ok', { windows })
-        else if (item.quotaError?.kind === 'parse') info(module, 'quota.parse', {})
-        else info(module, 'quota.fail', { windows: 0, ...errorMeta(item.quotaError) })
+        if (windows > 0) info(module, 'quota.ok', { windows, ...regionInfo })
+        else if (item.quotaError?.kind === 'auth') info(module, 'region.auth-fail', { ...regionInfo, ...errorMeta(item.quotaError) })
+        else if (item.quotaError?.kind === 'parse') info(module, 'quota.parse', regionInfo)
+        else info(module, 'quota.fail', { windows: 0, ...regionInfo, ...errorMeta(item.quotaError) })
       } else if (item.quotaError !== undefined && item.quotaError !== null) {
-        info(module, 'quota.fail', { ...errorMeta(item.quotaError) })
+        if (item.quotaError.kind === 'auth') info(module, 'region.auth-fail', { ...regionInfo, ...errorMeta(item.quotaError) })
+        else info(module, 'quota.fail', { ...regionInfo, ...errorMeta(item.quotaError) })
       } else {
-        info(module, 'quota.miss', {})
+        info(module, 'quota.miss', regionInfo)
       }
-      if (item.id === 'moonshot' && item.balance?.status === 'ok') info('adapter.kimi', 'balance.ok', { amount: item.balance.amount })
-      if (item.id === 'moonshot' && item.balance?.status === 'error') info('adapter.kimi', 'balance.error', { status: 'error', ...errorMeta(item.error ?? item.balance._error) })
+      if (item.id === 'moonshot' && item.balance?.status === 'ok') info('adapter.kimi', 'balance.ok', { ...regionInfo, amount: item.balance.amount })
+      if (item.id === 'moonshot' && item.balance?.status === 'error') info('adapter.kimi', 'balance.error', { status: 'error', ...regionInfo, ...errorMeta(item.error ?? item.balance._error) })
       continue
     }
     if (item.id === 'openrouter') {
@@ -713,7 +832,9 @@ export function logAdapterEvents(log, providers) {
       continue
     }
     if (item.id === 'qwen') {
-      info('adapter.qwen', item.currency === 'USD' ? 'currency.usd' : 'detected', {})
+      const regionInfo = regionLogMeta(item)
+      if (item.region !== undefined) info('adapter.qwen', 'region.pick', { region: item.region, source: item.regionSource ?? 'default' })
+      info('adapter.qwen', item.currency === 'USD' ? 'currency.usd' : 'detected', regionInfo)
       continue
     }
     if (item.id === 'opencode-go' || item.id === 'command-code') {
@@ -747,6 +868,15 @@ export function logAdapterEvents(log, providers) {
       if (balance?.status === 'ok') info('adapter.minimax', 'balance.ok', { ...meta, amount: balance.amount, currency: balance.currency })
       else if (item.quotaError?.kind === 'paygo') info('adapter.minimax', 'balance.fail', { ...meta, ...errorMeta(item.error ?? balance?._error) })
     }
+  }
+}
+
+/** 日志用：区域 + 该区首个 quota host（从 REGION_PROFILES 反查，不额外透传）。 */
+function regionLogMeta(item) {
+  const host = REGION_PROFILES[item.id]?.[item.region]?.quota?.[0]
+  return {
+    ...(item.region === undefined ? {} : { region: item.region }),
+    ...(host === undefined ? {} : { host }),
   }
 }
 

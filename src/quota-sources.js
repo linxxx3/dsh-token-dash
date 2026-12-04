@@ -16,6 +16,33 @@ export const MINIMAX_REMAINS_GLOBAL = 'https://www.minimax.io/v1/token_plan/rema
 export const MINIMAX_REMAINS_GLOBAL_FALLBACK = 'https://api.minimax.io/v1/token_plan/remains'
 export const MINIMAX_BALANCE_CN = 'https://www.minimax.cn/account/query_balance'
 export const MINIMAX_BALANCE_GLOBAL = 'https://www.minimax.io/account/query_balance'
+export const GLM_QUOTA_CN = 'https://open.bigmodel.cn/api/monitor/usage/quota/limit'
+export const GLM_QUOTA_CN_ALT = 'https://bigmodel.cn/api/monitor/usage/quota/limit'
+export const GLM_QUOTA_GLOBAL = 'https://api.z.ai/api/monitor/usage/quota/limit'
+export const KIMI_USAGES_CN = 'https://api.kimi.com/coding/v1/usages'
+export const KIMI_USAGES_GLOBAL = 'https://api.kimi.ai/coding/v1/usages'
+export const MOONSHOT_BALANCE_CN = 'https://api.moonshot.cn/v1/users/me/balance'
+export const MOONSHOT_BALANCE_GLOBAL = 'https://api.moonshot.ai/v1/users/me/balance'
+
+/**
+ * 区域档案：每家的 cn / global 端点与币种。区域只由 prefs、凭据名 hint 与默认值决定，
+ * 不看响应判断（GLM 恒 200、Kimi 401 不指向区域、Qwen 无请求）。
+ * MiniMax 不在这张表里：它保留 quota.regions 探测，是唯一例外。
+ */
+export const REGION_PROFILES = {
+  zhipu: {
+    cn: { currency: 'CNY', quota: [GLM_QUOTA_CN, GLM_QUOTA_CN_ALT] },
+    global: { currency: 'USD', quota: [GLM_QUOTA_GLOBAL] },
+  },
+  moonshot: {
+    cn: { currency: 'CNY', quota: [KIMI_USAGES_CN], balanceHost: MOONSHOT_BALANCE_CN },
+    global: { currency: 'USD', quota: [KIMI_USAGES_GLOBAL], balanceHost: MOONSHOT_BALANCE_GLOBAL },
+  },
+  qwen: {
+    cn: { currency: 'CNY' },
+    global: { currency: 'USD' },
+  },
+}
 
 function clampPercent(value) {
   const n = Number(value)
@@ -256,10 +283,32 @@ export function parseMiniMaxBalance(body) {
 
 export const PROVIDER_SOURCES = [
   { id: 'deepseek-official', kind: 'api', currency: 'CNY', legacy: 'deepseek' },
-  { id: 'zhipu', kind: 'subscription', currency: 'CNY', legacy: 'glm' },
-  { id: 'moonshot', kind: 'subscription', currency: 'CNY', legacy: 'kimi' },
+  // regions / hint 是静态声明：区域只由 prefs 与凭据名决定，不做探测（MiniMax 例外）
+  {
+    id: 'zhipu',
+    kind: 'subscription',
+    currency: 'CNY',
+    legacy: 'glm',
+    regions: ['cn', 'global'],
+    hint: { ZAI_CODING_CN_API_KEY: 'cn', ZAI_API_KEY: 'global' },
+  },
+  {
+    id: 'moonshot',
+    kind: 'subscription',
+    currency: 'CNY',
+    legacy: 'kimi',
+    regions: ['cn', 'global'],
+    hint: {},
+  },
   { id: 'openrouter', kind: 'api', currency: 'USD', legacy: 'openrouter' },
-  { id: 'qwen', kind: 'api', currency: 'CNY', legacy: 'qwen' },
+  {
+    id: 'qwen',
+    kind: 'api',
+    currency: 'CNY',
+    legacy: 'qwen',
+    regions: ['cn', 'global'],
+    hint: { DASHSCOPE_INTL_API_KEY: 'global' },
+  },
   {
     id: 'opencode-go',
     kind: 'subscription',

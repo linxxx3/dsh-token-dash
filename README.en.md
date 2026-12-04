@@ -53,15 +53,15 @@ Providers without a key get no card. A failed query keeps the last value and mar
 
 ## Supported subscriptions & API keys
 
-Five of the nine providers expose subscription windows (GLM / Kimi / OpenCode Go / Command Code / MiniMax); the other four expose balance or usage only (DeepSeek / OpenRouter / Qwen / Ollama). GLM and Kimi fall back to API usage when their key returns no subscription windows. Any other provider is still recorded, but gets no balance card.
+Five of the nine providers expose subscription windows (GLM / Kimi / OpenCode Go / Command Code / MiniMax); the other four expose balance or usage only (DeepSeek / OpenRouter / Qwen / Ollama). GLM and Kimi fall back to API usage when their key returns no subscription windows. GLM / Kimi / Qwen / MiniMax support a China / global switch, and the billing currency follows the selected region. Any other provider is still recorded, but gets no balance card.
 
 | Provider | Key / credential | What you get |
 |---|---|---|
 | DeepSeek | DS account wallet / `DEEPSEEK_API_KEY` | API: balance, month-to-date spend, budget |
-| Zhipu GLM Coding | `ZHIPU_API_KEY` / `GLM_API_KEY` / `ZAI_API_KEY` | Subscription: 5h + weekly windows |
-| Kimi Coding | `KIMI_API_KEY` / `KIMI_CODING_API_KEY`; optional `MOONSHOT_API_KEY` | Subscription: 5h + weekly/monthly windows; balance fallback |
+| Zhipu GLM Coding | `ZAI_CODING_CN_API_KEY` (China) / `ZAI_API_KEY` (global) / `ZHIPU_API_KEY` / `GLM_API_KEY` | Subscription: 5h + weekly windows; card badge switches China / global |
+| Kimi Coding | `KIMI_API_KEY` / `KIMI_CODING_API_KEY`; optional `MOONSHOT_API_KEY` | Subscription: 5h + weekly/monthly windows; balance fallback; card badge switches China / global |
 | OpenRouter | `OPENROUTER_API_KEY` | API: credits (USD) |
-| Qwen | `DASHSCOPE_API_KEY` (CNY) / `DASHSCOPE_INTL_API_KEY` (USD) / `QWEN_API_KEY` | API: local usage only; no balance |
+| Qwen | `DASHSCOPE_API_KEY` (CNY) / `DASHSCOPE_INTL_API_KEY` (USD) / `QWEN_API_KEY` | API: local usage only; no balance; card badge switches China / global |
 | OpenCode Go | `OPENCODE_API_KEY` / `OPENCODE_GO_API_KEY` | Subscription: 5h / weekly / monthly windows (USD) |
 | Command Code | `COMMAND_CODE_API_KEY` + `COMMAND_CODE_ORG_ID` | Subscription: 5h + weekly windows, credits (CNY) |
 | Ollama Cloud | `OLLAMA_API_KEY` | API: plan + purchased credits (USD), 30-day channel usage |
@@ -70,7 +70,7 @@ Five of the nine providers expose subscription windows (GLM / Kimi / OpenCode Go
 
 - Save keys under the names above in DSH's credential settings; the plugin reads only host `credentials` (not env vars or login files) and detects them automatically. Subscription providers can be rechecked from the dashboard footer.
 - For Ollama, use a custom OpenAI-compatible provider with route id `ollama`; OpenCode Go reuses `OPENCODE_API_KEY` once the LLM route is configured.
-- MiniMax needs only a key: the plugin detects China vs global automatically; with both keys configured, the region badge on the subscription card switches between them (read-only with a single key).
+- Region (China / global) is picked from the card badge (auto / China / global) and stored in local settings, so it survives restarts. GLM / Kimi / Qwen default from the key name (`ZAI_CODING_CN_API_KEY` → China, `ZAI_API_KEY` → global, `DASHSCOPE_INTL_API_KEY` → global); picking the wrong one only changes the currency or fails the query, and one more click switches back. MiniMax is the exception: a single key is detected automatically, and the badge appears when both keys are configured.
 - Subscription models count Tokens but not cost; the billing mode is fixed per key, and a failed balance query never resets today's ledger.
 - **Not covered**: no cookies, console scraping, host config or local login state.
 

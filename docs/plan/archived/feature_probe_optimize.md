@@ -3,7 +3,7 @@
 > 状态：已实施<br>
 > 完成时间：2026-11-23<br>
 > 关联逻辑根：`dsh-token-dash`（`index.js`、`src/adapters.js`、`src/core.js`、`client.js`）<br>
-> 关联资料：[`design.md`](../../design.md)（链路 B · 查余额 / 缓存口径）、[`ui-design.md`](../../ui-design.md) §2.5 / §4.4；后续排版对齐见 [`feature_subrow_align.md`](../active/feature_subrow_align.md)
+> 关联资料：[`design.md`](../../design.md)（链路 B · 查余额 / 缓存口径）、[`ui-design.md`](../../ui-design.md) §2.5 / §4.4；后续排版对齐计划（`feature_subrow_align.md`）已随 `2.5.0` 落地后删除，结论沉淀在 `ui-design.md` §2.6.1
 
 ## 一、最终需求与范围
 
@@ -220,7 +220,7 @@ CL：未提交
 
 CL：未提交
 
-**遗留**：未达成目视平齐，转 [`feature_subrow_align.md`](../active/feature_subrow_align.md)。
+**遗留**：未达成目视平齐，转 `feature_subrow_align.md`（该计划已随 `2.5.0` 落地后删除，结论见 `ui-design.md` §2.6.1）。
 
 ### Issue #8 · 周期标签垂直居中观感不一致 [已放弃]
 
@@ -234,7 +234,7 @@ CL：未提交
 
 CL：未提交
 
-**遗留**：**方法论教训**——两轮分别按「字形重心」「行盒高度」假设修改均被真机证伪；未先建立可量化目视判据就动手导致反复。转 `feature_subrow_align.md`，要求先定测量方法。
+**遗留**：**方法论教训**——两轮分别按「字形重心」「行盒高度」假设修改均被真机证伪；未先建立可量化目视判据就动手导致反复。转 `feature_subrow_align.md`（已删除），要求先定测量方法——该结论已沉淀为 `ui-design.md` §2.6.1 的基线判据。
 
 ### Issue #9 · e2e 依赖真实 npm registry，限流时整轮失败 [已放弃]
 
@@ -248,4 +248,4 @@ CL：未提交
 
 CL：未提交
 
-**遗留**：已验证与 UI 改动无关（`git stash` 基线同样失败）。去向：由 `feature_subrow_align.md` 测试章节或单独 issue 承载。
+**遗留**：已验证与 UI 改动无关（`git stash` 基线同样失败）。去向：原计划 `feature_subrow_align.md` 已随 `2.5.0` 落地后删除；e2e 相关项仍未单独建条目。

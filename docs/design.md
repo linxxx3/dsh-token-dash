@@ -241,7 +241,7 @@ ProviderDescriptor（静态，providers.js）
 
 ProviderSnapshot（adapters → VM 的唯一 DTO）
   id / name / kind / mode / currency / status / balance / windows[] / error / quotaError / fetchedAt / stale?
-  region? / regions? / manualMiss?（仅带区域能力的 provider）
+  region? / regions? / regionSource? / manualMiss?（仅带区域能力的 provider；regionSource = manual / hint / default）
 
 SummaryVM（core → client 的唯一 DTO）
   providers[] / breakdown.models[] / today / month / cost / apiTotals
@@ -258,13 +258,14 @@ SummaryVM（core → client 的唯一 DTO）
 
 ## Provider 源表（v3.4）
 
-> 当前 9 家：DeepSeek / GLM / Kimi / OpenRouter / Qwen / OpenCode Go / Command Code / Ollama / MiniMax。前 5 家用 `legacy` 保留既有特例；后 4 家由声明式 `credential + quota + usage? + preflight?` 驱动。MiniMax 的 `quota.regions` 额外声明区域端点与 `hint`，由 adapters 自动探测国内 / 国际站。
+> 当前 9 家：DeepSeek / GLM / Kimi / OpenRouter / Qwen / OpenCode Go / Command Code / Ollama / MiniMax。前 5 家（含 GLM / Kimi / Qwen）用 `legacy` 保留既有特例；后 4 家由声明式 `credential + quota + usage? + preflight?` 驱动。
+> **区域能力两种形态**：GLM / Kimi / Qwen 在源行静态声明 `regions: ['cn','global']` 与 `hint`，区域只来自「`prefs.providerRegion` → 凭据名 → 默认 `cn`」，端点和币种查 `REGION_PROFILES`，**不看响应判断、不做 pin**；MiniMax 保留 `quota.regions` 自动探测 / pin / paygo，是唯一例外。
 > **`deriveKeyRef` 只适用于自定义 route**。内置 route 凭据名由 pi-ai 写死：`opencode` 与 `opencode-go` 都读 `OPENCODE_API_KEY`，故 OpenCode Go 声明 `refs: ['OPENCODE_API_KEY', 'OPENCODE_GO_API_KEY']`（主名跟随生态、旧名兜底）。
 
 ```text
 readProviders(ctx, prefs, cache)
   → for (源 of PROVIDER_SOURCES)
-      旧源: legacy(ctx, prefs)
+      旧源: legacy(ctx, prefs)     // glm / kimi / qwen 先 resolveRegion，再取该区 host 与币种
       新源: resolveCredentialSet → preflight? → 区域候选（手动 / pin / 有 Key 区域）
             → 区内 fetch(quota.url | fallbackUrl) → 鉴权失败才换区
   → parse → normalizeWindows（0–3、夹取、缺窗不补）
@@ -275,11 +276,13 @@ readProviders(ctx, prefs, cache)
 
 | 约束 | 定义 |
 |---|---|
-| 源表形状 | `{ id, kind, currency, legacy?, credential?, quota?, usage?, preflight? }`；多区域源在 `quota` 内声明 `regions` / `hint` / `keyKinds` / `paygo` |
+| 源表形状 | `{ id, kind, currency, legacy?, regions?, hint?, credential?, quota?, usage?, preflight? }`；静态区域源用顶层 `regions` / `hint`；MiniMax 例外在 `quota` 内声明 `regions` / `hint` / `keyKinds` / `paygo` |
 | 凭据 | 只支持 `bearer` 与 `oauth-reuse`；统一走宿主 `credentials.resolve`，不做 Cookie、不读本机文件 |
 | 窗口 | 长度 0–3，`key ∈ 5h/week/month/session`，`usedPercent ∈ [0,100]` |
-| 新增一家 | 源表 1 行 + `parse` + 1 份 fixture |
-| 区域 | `regions[regionId] = { currency, urls[], balanceUrl }`；`hint[refName]` 只决定探测顺序与 Key 归属；pin 在进程内，鉴权失败即清 |
+| 新增一家 | 源表 1 行 + `parse` + 1 份 fixture；有区域能力再加 `regions` / `hint` 与 `REGION_PROFILES` 一行 |
+| 区域（静态） | `REGION_PROFILES[id][region] = { currency, quota[], balanceHost? }`；区域 = prefs → 凭据名 hint → `cn`；`pickKey` 优先取 hint 命中该区的凭据；切错区只会币种不对或鉴权失败，无自动换区 |
+| 区域（MiniMax 例外） | `quota.regions[regionId] = { currency, urls[], balanceUrl }`；`hint` 决定探测顺序与 Key 归属；pin 在进程内，鉴权失败即清 |
+| 鉴权失败分类 | GLM 恒 `200`：`body.code` 非 0/200 时 `401/403/1001 → auth`、其余 `business`；Kimi 用 HTTP `401/403`。都不得落成 `parse` |
 | 错误 | `unconfigured` 不算刷新失败；5xx 带 `upstream`；401→`unconfigured`、429 保留旧值、其余→`error` |
 
 ## 第三方接入与扩展边界

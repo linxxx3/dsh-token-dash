@@ -1442,13 +1442,33 @@ window.__ModuleLoader__.load({
       const emptyMessage = costBlocked
         ? tr('多币种下成本柱不可用，请切换其他指标')
         : (points.length === 0 || !hasData ? tr('范围内暂无消耗') : null)
-      // 双币按「柱」命中：中心取柱 rect 相对绘图区，高度取该序列的归一化值；无柱可命中的空白回落槽中心。
-      const centerOfBar = (event, index) => {
-        const plot = event.currentTarget.closest('[data-testid="token-dash-trend-plot-area"]')
-        const plotRect = plot?.getBoundingClientRect()
-        const rect = event.currentTarget.getBoundingClientRect()
-        if (plotRect === undefined || plotRect.width <= 0) return ((index + 0.5) / points.length) * 100
-        return Math.max(0, Math.min(100, ((rect.left + rect.width / 2 - plotRect.left) / plotRect.width) * 100))
+      // 双币按「最近柱」命中（Issue #2）：槽级 mousemove，指针 x 到哪根柱中心更近就选哪根。
+      // 整列（gap / 短柱上方 / 零高柱 / 底部）都可命中，不再回落槽中心 + 主序列。
+      const hoverAtDualSlot = (event, index, ratios, text) => {
+        const slot = event.currentTarget
+        const nodes = [...slot.querySelectorAll('[data-td-series]')]
+        if (nodes.length === 0) return
+        const plotRect = slot.closest('[data-testid="token-dash-trend-plot-area"]')?.getBoundingClientRect()
+        let chosen = nodes[0]
+        let best = Infinity
+        for (const node of nodes) {
+          const rect = node.getBoundingClientRect()
+          const distance = Math.abs(event.clientX - (rect.left + rect.width / 2))
+          if (distance < best) {
+            best = distance
+            chosen = node
+          }
+        }
+        const series = chosen.dataset.tdSeries
+        const rect = chosen.getBoundingClientRect()
+        const center = plotRect === undefined || plotRect.width <= 0
+          ? ((index + 0.5) / points.length) * 100
+          : Math.max(0, Math.min(100, ((rect.left + rect.width / 2 - plotRect.left) / plotRect.width) * 100))
+        const ratio = series === secondary ? ratios.secondary : ratios.primary
+        // 同一根柱内移动不重复 setState；换柱才更新
+        setHover((current) => current !== null && current.index === index && current.series === series
+          ? current
+          : { center, ratio, text, series, index })
       }
       const axisTicks = emptyMessage === null ? trendAxisTicks({ floor, max, metric, currency: costCurrency }) : []
       const rightTicks = emptyMessage === null && dual
@@ -1518,20 +1538,15 @@ window.__ModuleLoader__.load({
                   'data-testid': `token-dash-trend-slot-${point.dayKey}`,
                   style: dual ? { ...styles.trendSlot, display: 'flex', alignItems: 'flex-end', gap: 1 } : styles.trendSlot,
                   onMouseEnter: dual
-                    // 柱自身会先写入精确位置；这里只在进入槽内空白（零高柱）时回落到槽中心 + 主序列
-                    ? (event) => {
-                      if (event.target.closest?.('[data-td-series]') !== null) return
-                      setHover({
-                        center: ((index + 0.5) / points.length) * 100,
-                        ratio,
-                        text: hoverText,
-                      })
-                    }
+                    ? (event) => hoverAtDualSlot(event, index, { primary: ratio, secondary: secondaryRatio }, hoverText)
                     : () => setHover({
                       center: ((index + 0.5) / points.length) * 100,
                       ratio,
                       text: hoverText,
                     }),
+                  onMouseMove: dual
+                    ? (event) => hoverAtDualSlot(event, index, { primary: ratio, secondary: secondaryRatio }, hoverText)
+                    : undefined,
                 },
                   dual
                     ? [
@@ -1540,20 +1555,12 @@ window.__ModuleLoader__.load({
                         'data-testid': `token-dash-trend-bar-${point.dayKey}-${primary}`,
                         'data-td-series': primary,
                         style: { ...styles.trendBar, flex: '1 1 0', height: `${ratio}%`, background: ratio === 0 ? 'transparent' : T.accent },
-                        onMouseEnter: (event) => {
-                          event.stopPropagation()
-                          setHover({ center: centerOfBar(event, index), ratio, text: hoverText })
-                        },
                       }),
                       h('span', {
                         key: secondary,
                         'data-testid': `token-dash-trend-bar-${point.dayKey}-${secondary}`,
                         'data-td-series': secondary,
                         style: { ...styles.trendBar, flex: '1 1 0', height: `${secondaryRatio}%`, background: secondaryRatio === 0 ? 'transparent' : T.series2 },
-                        onMouseEnter: (event) => {
-                          event.stopPropagation()
-                          setHover({ center: centerOfBar(event, index), ratio: secondaryRatio, text: hoverText })
-                        },
                       }),
                     ]
                     : h('span', {
@@ -2381,7 +2388,9 @@ window.__ModuleLoader__.load({
           },
             h('div', { style: styles.apiCardHead },
               h('span', { style: styles.apiCardName, title: provider.name }, provider.name),
-              h('span', { style: styles.apiChip }, `[ ${tr('API 用量')} ]`)),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                h(RegionChip, { provider, prefs, onSave }),
+                h('span', { style: styles.apiChip }, `[ ${tr('API 用量')} ]`))),
             h('div', { style: styles.apiGaugeWrap },
               h(QuotaGauge, {
                 label: tr('已用'), percent,

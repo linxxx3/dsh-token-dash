@@ -671,3 +671,125 @@ test('MiniMax：两区都 1004 → auth，tried=2', async () => {
     resetRegionPins()
   }
 })
+
+const GLM_OK_BODY = { code: 200, success: true, data: { limits: [{ type: 'TOKENS_LIMIT', unit: 3, percentage: 42.5 }] } }
+
+test('GLM 区域：凭据名 hint 定端点与币种，手动优先（统一路线，不探测）', async () => {
+  const seen = []
+  const restore = mockFetch(async (url, init) => {
+    seen.push({ url: String(url), auth: init?.headers?.authorization })
+    return { ok: true, status: 200, json: async () => GLM_OK_BODY }
+  })
+  try {
+    const both = { ZAI_CODING_CN_API_KEY: 'cn-key', ZAI_API_KEY: 'global-key' }
+    const auto = (await readProviders(ctxWith(both), {})).find((item) => item.id === 'zhipu')
+    assert.equal(auto.region, 'cn')
+    assert.equal(auto.currency, 'CNY')
+    assert.equal(auto.regionSource, 'hint')
+    assert.deepEqual(auto.regions, ['cn', 'global'])
+    assert.equal(seen.at(-1).url, 'https://open.bigmodel.cn/api/monitor/usage/quota/limit')
+    assert.equal(seen.at(-1).auth, 'cn-key')
+
+    const manual = (await readProviders(ctxWith(both), { providerRegion: { zhipu: 'global' } })).find((item) => item.id === 'zhipu')
+    assert.equal(manual.region, 'global')
+    assert.equal(manual.currency, 'USD')
+    assert.equal(manual.regionSource, 'manual')
+    assert.equal(seen.at(-1).url, 'https://api.z.ai/api/monitor/usage/quota/limit')
+    assert.equal(seen.at(-1).auth, 'global-key')
+
+    const legacy = (await readProviders(ctxWith({ ZHIPU_API_KEY: 'legacy' }), {})).find((item) => item.id === 'zhipu')
+    assert.equal(legacy.region, 'cn')
+    assert.equal(legacy.regionSource, 'default')
+  } finally { restore() }
+})
+
+test('GLM 恒 200：body.code 1001/401 归 auth，其它非 0 归 business，不落 parse', async () => {
+  for (const [code, kind] of [[1001, 'auth'], [401, 'auth'], [1211, 'business']]) {
+    const restore = mockFetch(async () => ({ ok: true, status: 200, json: async () => ({ code, msg: 'x', success: false }) }))
+    try {
+      const zhipu = (await readProviders(ctxWith({ ZHIPU_API_KEY: 'k' }), { billingModes: { zhipu: 'subscription' } })).find((item) => item.id === 'zhipu')
+      assert.equal(zhipu.quotaError.kind, kind)
+      assert.equal(zhipu.quotaError.bodyCode, code)
+    } finally { restore() }
+  }
+})
+
+test('Kimi 区域：手动 global 时 quota 走国际站并按 USD', async () => {
+  const urls = []
+  const restore = mockFetch(async (url) => {
+    urls.push(String(url))
+    return { ok: true, status: 200, json: async () => ({ data: { usages: { limit_5h: { used_ratio: 30 } } } }) }
+  })
+  try {
+    const moonshot = (await readProviders(ctxWith({ KIMI_API_KEY: 'k' }), { providerRegion: { moonshot: 'global' } })).find((item) => item.id === 'moonshot')
+    assert.equal(moonshot.region, 'global')
+    assert.equal(moonshot.currency, 'USD')
+    assert.deepEqual(moonshot.regions, ['cn', 'global'])
+    assert.deepEqual(moonshot.windows.map((item) => item.key), ['5h'])
+    assert.equal(urls.includes('https://api.kimi.ai/coding/v1/usages'), true)
+  } finally { restore() }
+})
+
+test('Kimi 区域：回落余额时余额 host 随区域', async () => {
+  const urls = []
+  const restore = mockFetch(async (url) => {
+    urls.push(String(url))
+    if (String(url).includes('/coding/v1/usages')) return { ok: true, status: 200, json: async () => ({ data: {} }) }
+    return { ok: true, status: 200, json: async () => ({ data: { available_balance: 9.5 } }) }
+  })
+  try {
+    const moonshot = (await readProviders(ctxWith({ KIMI_CODING_API_KEY: 'k', MOONSHOT_API_KEY: 'm' }), { providerRegion: { moonshot: 'global' } })).find((item) => item.id === 'moonshot')
+    assert.equal(moonshot.kind, 'api')
+    assert.equal(moonshot.region, 'global')
+    assert.equal(moonshot.balance.amount, 9.5)
+    assert.equal(moonshot.balance.currency, 'USD')
+    assert.equal(urls.includes('https://api.moonshot.ai/v1/users/me/balance'), true)
+  } finally { restore() }
+})
+
+test('Qwen 区域：凭据名产出 region/regions/currency，且不发请求', async () => {
+  const urls = []
+  const restore = mockFetch(async (url) => {
+    urls.push(String(url))
+    return { ok: false, status: 404, json: async () => null }
+  })
+  try {
+    const intl = (await readProviders(ctxWith({ DASHSCOPE_INTL_API_KEY: 'sk' }), {})).find((item) => item.id === 'qwen')
+    assert.equal(intl.region, 'global')
+    assert.equal(intl.regionSource, 'hint')
+    assert.deepEqual(intl.regions, ['cn', 'global'])
+    assert.equal(intl.currency, 'USD')
+    const domestic = (await readProviders(ctxWith({ QWEN_API_KEY: 'sk2' }), {})).find((item) => item.id === 'qwen')
+    assert.equal(domestic.region, 'cn')
+    assert.equal(domestic.currency, 'CNY')
+    assert.equal(urls.length, 0)
+  } finally { restore() }
+})
+test('region.pick / region.auth-fail 日志带 region / host / source / bodyCode', () => {
+  const events = []
+  const log = { info: (module, event, meta) => events.push([module, event, meta]), warn: () => {} }
+  logAdapterEvents(log, [
+    { id: 'zhipu', kind: 'subscription', currency: 'USD', region: 'global', regionSource: 'manual', plans: [{ key: '5h' }] },
+    { id: 'zhipu', kind: 'subscription', currency: 'CNY', region: 'cn', regionSource: 'hint', plans: [], _quotaError: { kind: 'auth', bodyCode: 1001 } },
+    { id: 'qwen', kind: 'api', currency: 'USD', region: 'global', regionSource: 'hint' },
+  ].map(toSnapshot))
+  const pick = events.find(([module, event]) => module === 'adapter.glm' && event === 'region.pick')
+  assert.deepEqual(pick[2], { region: 'global', source: 'manual', host: 'https://api.z.ai/api/monitor/usage/quota/limit' })
+  const fail = events.find(([, event]) => event === 'region.auth-fail')
+  assert.equal(fail[2].region, 'cn')
+  assert.equal(fail[2].host, 'https://open.bigmodel.cn/api/monitor/usage/quota/limit')
+  assert.equal(fail[2].errorKind, 'auth')
+  assert.equal(fail[2].bodyCode, 1001)
+  const qwenPick = events.find(([module, event]) => module === 'adapter.qwen' && event === 'region.pick')
+  assert.equal(qwenPick[2].region, 'global')
+})
+
+test('未声明 regions 的 provider 不产出 region / regions / regionSource', async () => {
+  const restore = mockFetch(async () => ({ ok: true, status: 200, json: async () => ({ balance_infos: [] }) }))
+  try {
+    const deepseek = (await readProviders(ctxWith({ DEEPSEEK_API_KEY: 'k' }), {})).find((item) => item.id === 'deepseek-official')
+    assert.equal('region' in deepseek, false)
+    assert.equal('regions' in deepseek, false)
+    assert.equal('regionSource' in deepseek, false)
+  } finally { restore() }
+})
