@@ -4,124 +4,7 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [2.6.0-local.5] - 2026-12-05
-
-> 本地构建，未发布
-
-### 中文
-
-#### 修改
-
-**区域切换**
-
-- 卡顶区域改为两段胶囊「中国 / 海外」：选中的一段实心高亮，点另一段即切换；只有一个区可用时另一段置灰不可点。
-- 去掉看板卡片右上角重复的「[ 订阅 ]」「[ API 用量 ]」标签，分区标题已表达。
-- 切换区域后，预算、已用、明细与四格合计只统计当前区域的币种；另一币种的历史行仍在本地账本里，切回即恢复显示。
-
-### English
-
-#### Changes
-
-**Region switch**
-
-- The card region control is now a two-segment pill (China / global): the active segment is filled, clicking the other segment switches, and it is greyed out when only one region is available.
-- Removed the duplicated `[ 订阅 ]` / `[ API 用量 ]` labels from card headers; the section title already says which kind of card it is.
-- Budgets, used amounts, the detail table and the four summary cells now count only rows in the selected region's currency; history in the other currency stays in the local ledger and comes back when you switch back.
-
-## [2.6.0-local.4] - 2026-12-05
-
-> 本地构建，未发布
-
-### 中文
-
-#### 新增
-
-**供应商区域切换**
-
-- GLM / Kimi / Qwen 的卡片顶部新增区域徽标：在「自动 / 国内 / 国际」之间切换，选择写入本地设置并重启保持；切换后立即重查，币种与费用估算口径跟随所选区域。
-- GLM 支持按宿主 `zai-coding-cn` 槽位保存的 `ZAI_CODING_CN_API_KEY`；此前用该名字保存的 Key 不会被识别。
-- Qwen 首次显示区域徽标：`DASHSCOPE_INTL_API_KEY` 识别为国际站，其余 Key 名按国内站。
-
-#### 修改
-
-- GLM 国内主域改为 `open.bigmodel.cn`，`bigmodel.cn` 作为同区备域。
-- 按量卡与订阅卡共用同一个区域徽标；没有区域能力的卡片外观不变。
-- GLM 查询失败不再笼统归为「解析失败」：Key / 区域不匹配与响应结构变化分开记录，排障时可区分。
-
-### English
-
-#### Added
-
-**Provider region switch**
-
-- GLM / Kimi / Qwen cards now carry a region badge cycling auto / China / global; the choice is stored in local settings, survives restarts, refreshes immediately, and drives the billing currency and cost estimates.
-- GLM now reads `ZAI_CODING_CN_API_KEY`, the credential name DSH uses for its `zai-coding-cn` provider.
-- Qwen shows a region badge for the first time: `DASHSCOPE_INTL_API_KEY` maps to global, other key names to China.
-
-#### Changes
-
-- GLM's China primary host is now `open.bigmodel.cn`, with `bigmodel.cn` kept as a same-region fallback.
-- API cards and subscription cards share the same region badge; cards without region support are unchanged.
-- GLM failures no longer collapse into a parse error: auth / region mismatch is recorded separately from response structure changes.
-## [2.6.0-local.3] - 2026-12-05
-
-> 本地构建，未发布
-
-### 中文
-
-#### 修改
-
-**双币费用趋势**
-
-- 双币悬停改为按最近柱命中：鼠标在两根柱之间、短柱上方或零高柱列时，虚线 / 圆点跟随更近的 CNY / USD 柱，不再回到日期槽中心。
-
-### English
-
-#### Changes
-
-**Dual-currency cost trend**
-
-- Dual-currency hover now follows the nearest bar: over the gap, above a short bar or over a zero-height column, the guide line and dot follow the closer CNY / USD bar instead of snapping to the category center.
-
-## [2.6.0-local.2] - 2026-12-05
-
-> 本地构建，未发布
-
-### 中文
-
-#### 修改
-
-**Kimi Coding 配额**
-
-- Kimi Coding 配额请求携带官方 CLI 身份头，并按线上 snake_case 与官方 schema 的 camelCase 双命名解析；5 小时、周、月窗口可正常显示，重置时间兼容 ISO 字符串。
-
-**双币费用趋势**
-
-- 「费用」趋势同时含人民币与美元时，虚线、圆点和浮层跟随鼠标所指的那根柱，不再固定停在日期槽中心或按人民币柱高落点。
-
-**P2 订阅浮层**
-
-- 订阅窗口行不再贴住标题和供应商名；窗口行到范围选择、范围选择到表格统一为 8 / 12 的间距节奏，去掉窗口行下方的历史空白。
-
-### English
-
-#### Changes
-
-**Kimi Coding quota**
-
-- Kimi Coding quota requests now send the official CLI user-agent and accept both the wire snake_case and official camelCase field names; 5-hour, weekly and monthly windows render again, and reset times may be ISO strings.
-
-**Dual-currency cost trend**
-
-- When the cost trend contains both CNY and USD, the guide line, dot and tooltip follow the bar under the pointer instead of staying at the slot center or using the CNY bar height.
-
-**P2 subscription panel**
-
-- The subscription window row no longer hugs the title and provider name; spacing from the window row to the range control and from the range control to the table now follows the same 8 / 12 rhythm, removing the legacy blank below the windows.
-
-## [2.6.0-local.1] - 2026-12-05
-
-> 本地构建，未发布
+## [2.6.0] - 2026-12-05
 
 ### 中文
 
@@ -129,17 +12,23 @@ This file records the **new features** and **changes** of each release in Chines
 
 **MiniMax 订阅配额（Token Plan / M Plan）**
 
-- 订阅卡片显示 MiniMax 5 小时与周窗口；只需填 Key，插件自动识别国内站 / 国际站并使用对应币种。
-- 国内与国际两个 Key 都配置时，订阅卡顶部的区域徽标可切换显示哪个区域；只有一把 Key 时徽标为只读。
-- 按量 Key（`sk-api-` 开头）自动查询账户余额，不再显示为「套餐查询失败」。
-- 没有可计窗口的存量不限量套餐显示「不限量」；国内订阅卡片恢复显示「本月估算」。
+- 订阅卡显示 5 小时与周窗口；只需填 Key，插件自动识别国内站 / 国际站并使用对应币种，没有可计窗口的存量套餐显示「不限量」。
+- 国内与国际两个 Key 都配置时，卡顶区域控件可切换显示哪个区域；只有一把 Key 时另一区置灰。
+- 按量 Key（`sk-api-` 开头）自动查询账户余额；供应商从 8 家增加到 9 家，订阅账号用量按订阅口径记账、不计入 API 费用。
+
+**供应商区域切换（GLM / Kimi / Qwen）**
+
+- 卡片顶部新增「中国 / 海外」区域切换：默认区由 Key 名决定（`ZAI_CODING_CN_API_KEY` → 中国、`ZAI_API_KEY` → 海外、`DASHSCOPE_INTL_API_KEY` → 海外），选择写入本地设置、重启保持、切换后立即重查。
+- GLM 支持按宿主 `zai-coding-cn` 槽位保存的 `ZAI_CODING_CN_API_KEY`；此前用该名字保存的 Key 不会被识别。
+- Qwen 首次显示区域切换；按量卡与订阅卡共用同一个控件，没有区域能力的卡片不出现。
 
 #### 修改
 
-**供应商与计费口径**
-
-- 支持的供应商从 8 家增加到 9 家。
-- MiniMax 订阅账号的用量统一按订阅口径记账，不再计入 API 费用。
+- 区域决定币种口径：切换后预算、已用、明细与四格合计只统计当前区域币种的行；另一币种的历史行仍在本地账本里，切回即恢复显示。看板卡片右上角也不再重复标注「[ 订阅 ]」「[ API 用量 ]」。
+- GLM 国内主域改为 `open.bigmodel.cn`，`bigmodel.cn` 作为同区备域；查询失败不再笼统归为「解析失败」，Key / 区域不匹配与响应结构变化分开记录。
+- Kimi Coding 配额请求缺少官方 CLI 身份头会返回 404；现携带身份头并按 snake_case / camelCase 双命名解析，5 小时 / 周 / 月窗口恢复显示，重置时间兼容 ISO 字符串。
+- 「费用」趋势同时含人民币与美元时，虚线、圆点与浮层跟随鼠标所指的那根柱（柱间 gap、短柱上方、零高柱列同样按最近柱命中），不再固定停在日期槽中心。
+- P2 订阅浮层的窗口行到范围选择、范围选择到表格统一为 8 / 12 的间距节奏，去掉窗口行贴顶与下方历史空白。
 
 ### English
 
@@ -147,17 +36,23 @@ This file records the **new features** and **changes** of each release in Chines
 
 **MiniMax subscription quota (Token Plan / M Plan)**
 
-- Subscription cards show MiniMax 5-hour and weekly windows; a key alone is enough, the plugin detects the China or global site and uses the matching currency.
-- When both regional keys are configured, a region badge on the subscription card switches which site is shown; with a single key the badge is read-only.
-- Pay-as-you-go keys (`sk-api-`) query the account balance automatically instead of showing "quota query failed".
-- Legacy unlimited plans with no measurable window show "Unlimited"; China subscription cards show "estimated this month" again.
+- Subscription cards show 5-hour and weekly windows; a key alone is enough, the plugin detects the China or global site and uses the matching currency, and legacy plans with no measurable window show Unlimited.
+- When both regional keys are configured, the region control on the card switches which site is shown; with a single key the other segment is greyed out.
+- Pay-as-you-go keys (`sk-api-`) query the account balance automatically; supported providers increased from 8 to 9, and subscription usage is billed as subscription instead of API cost.
+
+**Provider region switch (GLM / Kimi / Qwen)**
+
+- Cards now carry a China / global region switch: the default comes from the key name (`ZAI_CODING_CN_API_KEY` → China, `ZAI_API_KEY` → global, `DASHSCOPE_INTL_API_KEY` → global), the choice is stored in local settings, survives restarts and refreshes immediately.
+- GLM now reads `ZAI_CODING_CN_API_KEY`, the credential name DSH uses for its `zai-coding-cn` provider.
+- Qwen shows the region switch for the first time; API cards and subscription cards share the same control, and cards without region support do not show it.
 
 #### Changes
 
-**Providers and billing basis**
-
-- Supported providers increased from 8 to 9.
-- MiniMax subscription usage is now billed as subscription and no longer charged as API cost.
+- The region decides the money basis: after switching, budgets, used amounts, the detail table and the four summary cells count only rows in that currency; history in the other currency stays in the local ledger and comes back when you switch back. Card headers no longer repeat the subscription / API usage labels.
+- GLM's China primary host is now `open.bigmodel.cn`, with `bigmodel.cn` kept as a same-region fallback; failures no longer collapse into a parse error, auth / region mismatch is recorded separately from response structure changes.
+- Kimi Coding quota requests lacked the official CLI user-agent and could return 404; they now send it and accept both snake_case and camelCase field names, so 5-hour, weekly and monthly windows render again and reset times may be ISO strings.
+- When the cost trend contains both CNY and USD, the guide line, dot and tooltip follow the bar under the pointer (including the gap between bars, above a short bar, and zero-height columns) instead of snapping to the category center.
+- In the P2 subscription panel, spacing from the window row to the range control and from the range control to the table now follows the same 8 / 12 rhythm, removing the legacy blank below the windows.
 
 ## [2.5.1] - 2026-11-30
 

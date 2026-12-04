@@ -1,6 +1,6 @@
 {
   "name": "dsh-token-dash",
-  "version": "2.6.0-local.5",
+  "version": "2.6.0",
   "description": "DeepSeek Harness Token 与费用看板：9 家供应商开箱即用，按供应商查看预算、订阅配额（GLM / Kimi / OpenCode Go / Command Code / MiniMax）与账户余额，MiniMax 自动识别国内 / 国际站并支持按量 Key 余额，GLM / Kimi / Qwen 可在卡顶切换中国 / 海外区域；Pill、浮层、整页三处呈现费用与真实 Tokens、缓存命中率与用量趋势，成本趋势双币种双轴；填第三方 API Key 的自建 / 中转 / 本地兼容服务同样能记账，未定价模型不按 0 元计，可导出 / 导入本地 JSON 备份。",
   "type": "module",
   "main": "./index.js",
