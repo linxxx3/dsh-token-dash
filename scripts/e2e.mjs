@@ -99,6 +99,19 @@ const subProviders = [
       { key: 'month', usedPercent: 58, resetAt: now + 18 * 86400_000 },
     ],
   }),
+  // MiniMax：双窗 + 双 Key 可切区；legacy ∞ 套餐无窗口，走「不限量」空态
+  provider('minimax', 'MiniMax', 'subscription', 'CNY', {
+    regions: ['cn', 'global'],
+    region: 'cn',
+    windows: [
+      { key: '5h', usedPercent: 58, resetAt: now + 3600_000 },
+      { key: 'week', usedPercent: 18, resetAt: now + 26 * 3600_000 },
+    ],
+  }),
+  provider('minimax-legacy', 'MiniMax Legacy', 'subscription', 'CNY', {
+    quotaError: { kind: 'unlimited' },
+    windows: [],
+  }),
 ]
 const pricingLinks = [
   { id: 'deepseek-official', label: 'DeepSeek', url: 'https://api-docs.deepseek.com/quick_start/pricing' },
@@ -172,6 +185,9 @@ const usageFor = (range) => ({
 function seriesFor() {
   const days = ['2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']
   const weights = [0.08, 0.14, 0.11, 0.16, 0, 0.18]
+  // 双币趋势悬停（Issue #2）：两币种故意用不同权重，保证同一天 CNY / USD 柱高不同，
+  // 才能区分「圆点跟着所指柱」还是「永远按 CNY 柱」。
+  const usdWeights = [0.02, 0.05, 0.03, 0.35, 0, 0.10]
   const total = { tokens: 1_280_000, input: 400_000, cacheRead: 800_000, cacheWrite: 0, output: 80_000, requests: 48 }
   const totals = { CNY: 12.34, USD: 4.68 }
   const used = { tokens: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, requests: 0, CNY: 0, USD: 0 }
@@ -193,11 +209,12 @@ function seriesFor() {
       }
     }
     const share = weights[index]
+    const usdShare = usdWeights[index]
     const point = {
       dayKey,
       cost: {
         CNY: { cost: Math.round(totals.CNY * share * 100) / 100, requests: Math.round(12 * share) },
-        USD: { cost: Math.round(totals.USD * share * 100) / 100, requests: Math.round(12 * share) },
+        USD: { cost: Math.round(totals.USD * usdShare * 100) / 100, requests: Math.round(12 * share) },
       },
       requests: Math.round(total.requests * share),
       input: Math.round(total.input * share),
@@ -496,6 +513,28 @@ try {
     'P2 panel padding should be 16',
   )
 
+  // P2 纵向节奏（v3.22，Issue #3）：标题→摘要 12、摘要→胶囊 12、胶囊→表格 8、表格→底部 12。
+  const boxGap = async (upper, lower) => {
+    const [a, b] = await Promise.all([upper.boundingBox(), lower.boundingBox()])
+    assert.ok(a !== null && b !== null, 'spacing boxes must be laid out')
+    return b.y - (a.y + a.height)
+  }
+  const p2Header = panel.getByTestId('token-dash-panel-header')
+  const p2Provider = panel.getByTestId('token-dash-p2-provider')
+  const p2Capsule = panel.getByRole('tablist').first()
+  const p2Table = panel.getByTestId('token-dash-usage-table')
+  const p2Footer = panel.getByTestId('token-dash-p2-footer')
+  for (const [name, upper, lower, expected] of [
+    ['header→provider', p2Header, p2Provider, 12],
+    ['provider→summary', p2Provider, summaryRow, 12],
+    ['summary→capsule', summaryRow, p2Capsule, 12],
+    ['capsule→table', p2Capsule, p2Table, 8],
+    ['table→footer', p2Table, p2Footer, 12],
+  ]) {
+    const gap = await boxGap(upper, lower)
+    assert.ok(Math.abs(gap - expected) <= 1, `${name} gap ${gap} should be ${expected}±1`)
+  }
+
   // Usage table: four columns, Tokens bracket, no cost column.
   assert.match(await panel.innerText(), /DeepSeek-V4\.1-Flash/)
   assert.match(await panel.innerText(), /320k\s*\[100k\/200k\/20k\]/)
@@ -590,6 +629,38 @@ try {
   // Back to full data, then open the full-page board from the panel.
   await jsClick(panel.getByTestId('token-dash-refresh'))
   await page.waitForTimeout(400)
+
+  // P2 订阅态（Issue #3）：activeProviderId 指向 OpenCode Go（3 窗），验证同一套 12 / 8 节奏。
+  currentSummary = { ...currentSummary, activeProviderId: 'opencode-go' }
+  await jsClick(panel.getByTestId('token-dash-refresh'))
+  await page.waitForTimeout(450)
+  assert.match(await panel.innerText(), /OpenCode Go/)
+  const subHeader = panel.getByTestId('token-dash-panel-header')
+  const subProvider = panel.getByTestId('token-dash-p2-provider')
+  const subWindows = panel.getByTestId('token-dash-p2-windows')
+  const subCapsule = panel.getByRole('tablist').first()
+  const subTable = panel.getByTestId('token-dash-usage-table')
+  const subFooter = panel.getByTestId('token-dash-p2-footer')
+  for (const [name, upper, lower, expected] of [
+    ['header→provider', subHeader, subProvider, 12],
+    ['provider→windows', subProvider, subWindows, 8],
+    ['windows→capsule', subWindows, subCapsule, 12],
+    ['capsule→table', subCapsule, subTable, 8],
+    ['table→footer', subTable, subFooter, 12],
+  ]) {
+    const gap = await boxGap(upper, lower)
+    assert.ok(Math.abs(gap - expected) <= 1, `${name} gap ${gap} should be ${expected}±1`)
+  }
+  await page.screenshot({ path: join(tmpRoot, 'e2e', 'p2-subscription.png'), fullPage: true })
+  const subWindowsBox = await subWindows.boundingBox()
+  assert.ok(
+    subWindowsBox !== null && subWindowsBox.height >= 30 && subWindowsBox.height <= 45,
+    `subscription windows height ${subWindowsBox?.height} should be ~36 (no legacy 15px padding)`,
+  )
+  delete currentSummary.activeProviderId
+  await jsClick(panel.getByTestId('token-dash-refresh'))
+  await page.waitForTimeout(400)
+
   await jsClick(panel.getByTestId('token-dash-open-board'))
   const board = page.locator('[data-testid=token-dash-board]')
   await board.waitFor({ timeout: 8000 })
@@ -643,6 +714,18 @@ try {
   assert.match(await board.getByTestId('token-dash-quota-cell-opencode-go-month').innerText(), /58\.0%|58%/)
   assert.match(await board.getByTestId('token-dash-quota-rel-opencode-go-month').innerText(), /天后|小时后|分钟后/)
   assert.match(await board.getByTestId('token-dash-quota-abs-opencode-go-month').innerText(), /\d{2}-\d{2} \d{2}:\d{2}/)
+  // MiniMax：两窗口 + 区域徽标；单/无区域能力的卡不出现徽标
+  assert.match(await board.getByTestId('token-dash-quota-cell-minimax-5h').innerText(), /58\.0%|58%/)
+  assert.match(await board.getByTestId('token-dash-quota-cell-minimax-week').innerText(), /18\.0%|18%/)
+  assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /自动 · 国内/)
+  assert.equal(await board.getByTestId('token-dash-region-zhipu').count(), 0, 'cards without regions must not show the region chip')
+  assert.match(await board.getByTestId('token-dash-quota-row-minimax-legacy').innerText(), /不限量/)
+  // 点一次徽标 → 手动国内，回写 prefs
+  await board.getByTestId('token-dash-region-minimax').click()
+  await page.waitForTimeout(200)
+  assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /手动 · 国内/)
+  const regionPrefs = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
+  assert.deepEqual(regionPrefs.providerRegion, { minimax: 'cn' })
   // 费用列统一 ≈：订阅行与 api 行同一形态，且不再出现「预估」（订阅估算 Issue #2）
   for (const [id, expectText] of [
     ['token-dash-detail-row-zhipu-glm-5.3', '≈¥3.42'],
@@ -804,6 +887,33 @@ try {
     'secondary currency bars must be rendered',
   )
   assert.equal(await board.getByTestId('token-dash-trend-legend').count(), 1, 'dual axis must show a legend')
+
+  // 双币柱级悬停（Issue #2）：同一天两根柱高度不同，USD / CNY 各自对齐，
+  // 不能停在槽中心或永远按 CNY 柱高。
+  const dualDay = '2026-10-30'
+  for (const code of ['USD', 'CNY']) {
+    const bar = board.getByTestId(`token-dash-trend-bar-${dualDay}-${code}`)
+    const barBox = await bar.boundingBox()
+    assert.ok(barBox !== null && barBox.height > 0, `${code} bar must have a visible height`)
+    await bar.dispatchEvent('mouseover')
+    await bar.dispatchEvent('mouseenter')
+    const line = board.getByTestId('token-dash-trend-hover-line')
+    await line.waitFor({ state: 'visible', timeout: 400 })
+    const [lineBox, dotBox] = await Promise.all([
+      line.boundingBox(),
+      board.getByTestId('token-dash-trend-hover-dot').boundingBox(),
+    ])
+    assert.ok(lineBox !== null && dotBox !== null, `${code} hover line / dot must be laid out`)
+    const lineCenter = lineBox.x + lineBox.width / 2
+    const barCenter = barBox.x + barBox.width / 2
+    assert.ok(Math.abs(lineCenter - barCenter) <= 2,
+      `${code} hover line center ${lineCenter} should match bar center ${barCenter}`)
+    const dotCenter = dotBox.y + dotBox.height / 2
+    assert.ok(Math.abs(dotCenter - barBox.y) <= 2,
+      `${code} hover dot ${dotCenter} should sit on bar top ${barBox.y}`)
+    assert.match(await board.getByTestId('token-dash-trend-hover-tip').innerText(), /2026-10-30 · ¥[\d,.]+ · \$[\d,.]+/)
+  }
+
   await jsClick(board.getByTestId('token-dash-card-tokens'))
   await page.waitForTimeout(120)
   const detailTable = board.getByTestId('token-dash-detail-table')

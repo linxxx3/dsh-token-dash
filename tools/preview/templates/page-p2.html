@@ -12,12 +12,15 @@
   .stage { display: flex; flex-direction: column; gap: var(--space-5); align-items: flex-start; }
   .stage-note { font-size: 11px; color: var(--weak); margin: 0; }
 
+  /* P2 面板骨架（v3.22，Issue #3）：纵向只有两档 gap，不再用零散 margin。
+     组间 12：标题 / 内容 / 范围组 / 底部；组内 8：供应商 + 窗口、胶囊 + 表格。 */
   .panel {
     width: 380px; max-width: calc(100vw - 16px);
-    border: 1px solid var(--border); border-radius: 12px;
-    background: var(--card-bg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3);
+    border: 1px solid var(--border); border-radius: var(--panel-radius);
+    background: var(--card-bg); padding: var(--panel-padding);
+    display: flex; flex-direction: column; gap: var(--panel-gap-section);
   }
-  .ph { display: flex; align-items: center; justify-content: space-between; }
+  .ph { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
   .ph .t { font-size: 13px; font-weight: 600; }
   .ph .acts { display: flex; gap: var(--space-1); }
   /* 失败态：刷新位替换为带文字的「重试」——实红描边 + 浅红底，与普通图标的蓝框明确区分 */
@@ -35,11 +38,15 @@
     background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
-  .sub-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+  /* 订阅块：供应商行 + 窗口行，组内 8 */
+  .sub-block { display: grid; gap: var(--panel-gap-group); min-width: 0; }
+  .sub-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 13px; }
   .sub-head .name { font-weight: 600; }
   .sub-head .chip { font-size: 11px; color: var(--muted); }
 
-  .windows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 显式覆盖 _base.css 的 .windows（P3 卡片同名的 gauge 列表）：那套规则带 margin-top 12，
+     P2 订阅行的组内间距只能由 .sub-block 的 gap 8 决定。 */
+  .windows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-top: 0; }
   .win { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .win:nth-child(1) { justify-self: start; align-items: flex-start; text-align: left; }
   .win:nth-child(2) { justify-self: center; align-items: center; text-align: center; }
@@ -50,7 +57,7 @@
   .win .top { display: inline-flex; align-items: center; gap: 4px; }
   .win .k { font-size: 12px; color: var(--muted); line-height: 16px; }
   .win .top svg { position: relative; top: 0.75px; }
-  .win .meta { font-size: 11px; color: var(--weak); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win .meta { font-size: 11px; line-height: 13px; color: var(--weak); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* 摘要三栏：左（环）贴左 / 中（已用·预算）居中 / 右（真实余额）贴右 */
   .summary {
@@ -69,6 +76,8 @@
      API 主区仍是 PercentValue 的 lh:1 + pb:2 —— 那里实测已对齐，不动。 */
   .inline b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; }
 
+  /* 范围组：胶囊 + 表格，组内 8 */
+  .range-group { display: grid; gap: var(--panel-gap-group); min-width: 0; }
   .range { display: flex; gap: 2px; border: 1px solid var(--border); border-radius: 999px; padding: var(--space-1); width: 100%; box-sizing: border-box; }
   .range span { flex: 1; text-align: center; font-size: 12px; padding: var(--space-1) 0; border-radius: 999px; color: var(--muted); }
   .range .on { background: rgba(255, 255, 255, .10); color: var(--text); }
@@ -106,26 +115,30 @@
         <span class="acts"><span>ⓘ</span><span>⟳</span><span>×</span></span>
       </div>
 
+      <div class="sub-head"><span class="name">DeepSeek</span><span class="chip">[ API 用量 ]</span></div>
+
       <div class="summary">
         <span id="used-inline" class="ring-cell"></span>
         <span class="cell center"><span class="k">已用 / 预算</span><span class="v">¥91.90 / ¥100.00</span></span>
         <span class="cell balance"><span class="k">真实余额</span><span class="v">¥87.66</span></span>
       </div>
 
-      <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
+      <div class="range-group">
+        <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
 
-      <div class="table">
-        <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
-        <div class="rule"></div>
-        <div class="c" title="DeepSeek-V4.1-Flash-Exp-20251101">DeepSeek-V4.1-Flash-Exp-20251101</div>
-        <div class="c num"><span class="tokens"><b>128.4k</b><span class="sub">[8.0k/12.0k/1.2k]</span></span></div>
-        <div class="c num">4</div><div class="c num">100%</div>
-        <div class="c" title="deepseek-v4.1-flash-preview-long">deepseek-v4.1-flash-preview-long</div>
-        <div class="c num"><span class="tokens"><b>3.2k</b><span class="sub">[3.1k/0/120]</span></span></div>
-        <div class="c num">2</div><div class="c num">42%</div>
-        <div class="c" title="DeepSeek-V4.1-Flash">DeepSeek-V4.1-Flash</div>
-        <div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div>
-        <div class="c num">6</div><div class="c num">66.7%</div>
+        <div class="table">
+          <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
+          <div class="rule"></div>
+          <div class="c" title="DeepSeek-V4.1-Flash-Exp-20251101">DeepSeek-V4.1-Flash-Exp-20251101</div>
+          <div class="c num"><span class="tokens"><b>128.4k</b><span class="sub">[8.0k/12.0k/1.2k]</span></span></div>
+          <div class="c num">4</div><div class="c num">100%</div>
+          <div class="c" title="deepseek-v4.1-flash-preview-long">deepseek-v4.1-flash-preview-long</div>
+          <div class="c num"><span class="tokens"><b>3.2k</b><span class="sub">[3.1k/0/120]</span></span></div>
+          <div class="c num">2</div><div class="c num">42%</div>
+          <div class="c" title="DeepSeek-V4.1-Flash">DeepSeek-V4.1-Flash</div>
+          <div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div>
+          <div class="c num">6</div><div class="c num">66.7%</div>
+        </div>
       </div>
 
       <div class="foot"><span>更新于 12:30</span><button class="btn" type="button">全量看板</button></div>
@@ -138,15 +151,19 @@
         <span class="acts"><span class="retry">⟳ 重试</span><span>×</span></span>
       </div>
 
+      <div class="sub-head"><span class="name">DeepSeek</span><span class="chip">[ API 用量 ]</span></div>
+
       <div class="summary">
         <span id="used-inline-2" class="ring-cell"></span>
         <span class="cell center"><span class="k">已用 / 预算</span><span class="v">¥91.90 / ¥100.00</span></span>
         <span class="cell balance"><span class="k">真实余额</span><span class="v">¥87.66</span></span>
       </div>
 
-      <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
+      <div class="range-group">
+        <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
 
-      <div class="empty">范围内暂无消耗</div>
+        <div class="empty">范围内暂无消耗</div>
+      </div>
 
       <div class="foot"><span>更新于 12:30</span><button class="btn" type="button">全量看板</button></div>
     </div>
@@ -158,12 +175,16 @@
         <span class="acts"><span class="retry">⟳ 重试</span><span>×</span></span>
       </div>
 
-      <div class="sub-head"><span class="name">GLM Coding</span><span class="chip">[ 订阅 ]</span></div>
-      <div class="windows" id="sub-windows-failed"></div>
+      <div class="sub-block">
+        <div class="sub-head"><span class="name">GLM Coding</span><span class="chip">[ 订阅 ]</span></div>
+        <div class="windows" id="sub-windows-failed"></div>
+      </div>
 
-      <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
+      <div class="range-group">
+        <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
 
-      <div class="empty">范围内暂无消耗</div>
+        <div class="empty">范围内暂无消耗</div>
+      </div>
 
       <div class="foot"><span>更新于 12:30</span><button class="btn" type="button">全量看板</button></div>
     </div>
@@ -175,17 +196,21 @@
         <span class="acts"><span>ⓘ</span><span>⟳</span><span>×</span></span>
       </div>
 
-      <div class="sub-head"><span class="name">GLM Coding</span><span class="chip">[ 订阅 ]</span></div>
-      <div class="windows" id="sub-windows"></div>
+      <div class="sub-block">
+        <div class="sub-head"><span class="name">GLM Coding</span><span class="chip">[ 订阅 ]</span></div>
+        <div class="windows" id="sub-windows"></div>
+      </div>
 
-      <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
+      <div class="range-group">
+        <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
 
-      <div class="table">
-        <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
-        <div class="rule"></div>
-        <div class="c">GLM-5.3</div>
-        <div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div>
-        <div class="c num">6</div><div class="c num">—</div>
+        <div class="table">
+          <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
+          <div class="rule"></div>
+          <div class="c">GLM-5.3</div>
+          <div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div>
+          <div class="c num">6</div><div class="c num">—</div>
+        </div>
       </div>
 
       <div class="foot"><span>更新于 12:30</span><button class="btn" type="button">全量看板</button></div>
@@ -198,17 +223,21 @@
         <span class="acts"><span>ⓘ</span><span>⟳</span><span>×</span></span>
       </div>
 
-      <div class="sub-head"><span class="name">Kimi Coding</span><span class="chip">[ 订阅 ]</span></div>
-      <div class="windows" id="sub-windows-2"></div>
+      <div class="sub-block">
+        <div class="sub-head"><span class="name">Kimi Coding</span><span class="chip">[ 订阅 ]</span></div>
+        <div class="windows" id="sub-windows-2"></div>
+      </div>
 
-      <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
+      <div class="range-group">
+        <div class="range"><span>当天</span><span>近7天</span><span>近30天</span><span class="on">全部</span></div>
 
-      <div class="table">
-        <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
-        <div class="rule"></div>
-        <div class="c">Kimi-K2.6</div>
-        <div class="c num"><span class="tokens"><b>36.0k</b><span class="sub">[12.0k/20.0k/4.0k]</span></span></div>
-        <div class="c num">3</div><div class="c num">—</div>
+        <div class="table">
+          <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
+          <div class="rule"></div>
+          <div class="c">Kimi-K2.6</div>
+          <div class="c num"><span class="tokens"><b>36.0k</b><span class="sub">[12.0k/20.0k/4.0k]</span></span></div>
+          <div class="c num">3</div><div class="c num">—</div>
+        </div>
       </div>
 
       <div class="foot"><span>更新于 12:30</span><button class="btn" type="button">全量看板</button></div>

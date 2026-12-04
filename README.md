@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  在 DSH 输入框旁看清今天的模型消耗、本月预算余量和 8 家供应商的用量与订阅窗口。<br />
+  在 DSH 输入框旁看清今天的模型消耗、本月预算余量和 9 家供应商的用量与订阅窗口。<br />
   填 Key 自动识别订阅或 API 用量；费用、Tokens 与缓存命中全部在本地估算，当月数据可导出备份。
 </p>
 
@@ -51,7 +51,7 @@
 
 ## 支持的订阅与 API Key
 
-8 家里 4 家能读订阅窗口（GLM / Kimi / OpenCode Go / Command Code），4 家读余额或只统计用量（DeepSeek / OpenRouter / Qwen / Ollama）；GLM / Kimi 的 Key 探测不到订阅窗口时，按 API 用量记账。任意其它 provider 仍可记账，但没有余额卡。
+9 家里 5 家能读订阅窗口（GLM / Kimi / OpenCode Go / Command Code / MiniMax），4 家读余额或只统计用量（DeepSeek / OpenRouter / Qwen / Ollama）；GLM / Kimi 的 Key 探测不到订阅窗口时，按 API 用量记账。任意其它 provider 仍可记账，但没有余额卡。
 
 | 供应商 | 需要的 Key / 凭据 | 你能看到 |
 |---|---|---|
@@ -63,10 +63,12 @@
 | OpenCode Go | `OPENCODE_API_KEY` / `OPENCODE_GO_API_KEY` | 订阅：5h / 周 / 月窗口（USD） |
 | Command Code | `COMMAND_CODE_API_KEY` + `COMMAND_CODE_ORG_ID` | 订阅：5h + 周窗口、Credits（CNY） |
 | Ollama Cloud | `OLLAMA_API_KEY` | API：套餐剩余 + 购买余额（USD）、30 天渠道用量 |
+| MiniMax | `MINIMAX_CN_API_KEY`（国内）/ `MINIMAX_API_KEY`（国际） | 订阅：5h + 周窗口，自动识别国内/国际站；`sk-api-` 按量 Key 显示余额 |
 | 其它任意 provider | 无需凭据 | API：按模型名计价；未定价可补算 |
 
 - 在 DSH 凭据设置里按上表名称保存 Key；插件只读宿主 `credentials`，不读环境变量或登录文件，保存后自动探测，订阅类可在看板底部重新检测。
 - Ollama 用「自定义 OpenAI 兼容供应商」接入，route id 必须填 `ollama`；OpenCode Go 配好 LLM 路由即可复用 `OPENCODE_API_KEY`。
+- MiniMax 只填 Key 即可：插件自动识别国内 / 国际站；两个 Key 都配置时，订阅卡上的区域徽标可切换（单 Key 只读）。
 - 订阅模型只计 Tokens、不计费用；计费形态按 Key 固定，余额查询失败不会清零当天记账。
 - **不覆盖**：不读 Cookie、控制台、宿主配置或本机登录态。
 

@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
     const SUB_CRITICAL = 90
     const API_CRITICAL = 100
     const STALE_MS = 5000
-    
+
     const RANGES = [
       ['today', '当天'],
       ['7d', '近7天'],
@@ -74,6 +74,8 @@ window.__ModuleLoader__.load({
       '30秒': '30s', '1分钟': '1m', '5分钟': '5m',
       '社区': 'Community', '内置兜底': 'Built-in fallback',
       '查询失败': 'Query failed', '套餐查询失败': 'Quota query failed',
+      '不限量': 'Unlimited', '自动': 'Auto', '手动': 'Manual', '国内': 'China', '国际': 'Global',
+      '切换区域：自动 / 国内 / 国际': 'Switch region: auto / China / global',
       '数据加载中': 'Loading data',
   '含估算': 'incl. estimates',
   'API 与订阅金额均为本地按目录价估算，非供应商账单；缓存读按缓存价计，命中率高的行每 token 成本显著更低，不同行不可直接按 token 数比较；不同币种需自行换算': 'Both API and subscription amounts are estimated locally from catalog prices, not provider invoices; cached reads use the cache price, so rows with a higher hit rate cost much less per token and rows are not directly comparable by token count; currencies are not converted.',
@@ -487,6 +489,8 @@ window.__ModuleLoader__.load({
         overflow: 'auto', zIndex: 9999, padding: 16, borderRadius: 12,
         background: 'var(--dsw-alias-bg-layer-2, var(--dsh-bg-elevated, #1f1f1f))', color: T.text,
         border: `1px solid ${T.border}`, boxShadow: '0 12px 40px rgba(0,0,0,.35)', fontSize: 13, outline: 'none',
+        // P2 纵向节奏（v3.22，Issue #3）：组间 12 / 组内 8，全部走 gap，不再用零散 margin
+        display: 'flex', flexDirection: 'column', gap: 12,
       },
       header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28 },
       headerTabs: { flex: 1, minWidth: 0 },
@@ -563,6 +567,10 @@ window.__ModuleLoader__.load({
       summaryValue: { fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums' },
       providerLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0, minHeight: 24 },
       providerChip: { color: T.muted, fontSize: 12, whiteSpace: 'nowrap' },
+      // P2 订阅块 / 范围组（v3.22，Issue #3）：组内 8；窗口三列间距 12
+      p2SubBlock: { display: 'grid', gap: 8, minWidth: 0 },
+      p2RangeGroup: { display: 'grid', gap: 8, minWidth: 0 },
+      p2Windows: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, minWidth: 0 },
     staleBadge: { color: T.weak, fontSize: 11, whiteSpace: 'nowrap', border: `1px solid ${T.border}`, borderRadius: 4, padding: '0 4px' },
       windowRow: { display: 'grid', gridTemplateColumns: 'auto 1fr 1fr 1fr', columnGap: 8, alignItems: 'center', minHeight: 24, fontSize: 13 },
       windowKey: { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' },
@@ -571,7 +579,7 @@ window.__ModuleLoader__.load({
       tableRow: { display: 'grid', columnGap: 8, alignItems: 'baseline', minHeight: 28, padding: '4px 0', fontSize: 13, borderBottom: '1px solid color-mix(in srgb, currentColor 6%, transparent)' },
       cellNum: { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
       cellName: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-      footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12, minHeight: 22 },
+      footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 22 },
       boardScroll: {
         width: '100%', height: '100%', overflowY: 'auto', overflowX: 'hidden',
         boxSizing: 'border-box', overscrollBehavior: 'contain',
@@ -634,6 +642,7 @@ window.__ModuleLoader__.load({
       apiCardHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 },
       apiCardName: { fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       apiChip: { color: T.muted, fontSize: 11, whiteSpace: 'nowrap' },
+      regionChip: { color: T.muted, fontSize: 11, whiteSpace: 'nowrap', background: 'transparent', border: `1px solid ${T.border}`, borderRadius: 6, height: 22, padding: '0 6px', cursor: 'pointer', fontFamily: 'inherit' },
       apiGaugeWrap: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 },
       budgetLabel: { color: T.muted, fontSize: 11 },
       budgetInputWrap: {
@@ -1396,9 +1405,10 @@ window.__ModuleLoader__.load({
 
 
 
-    /** P3 趋势柱：连续日/月序列 → flex 柱 + 绝对定位网格线；悬停走原生 title，无交互状态。 */
+    /** P3 趋势柱：连续日/月序列 → flex 柱 + 绝对定位网格线；悬停按槽 / 柱命中。 */
     function TrendChart({ series, metric, grain = 'day', onMetricChange }) {
       // 悬停态：{ center: 柱位百分比, ratio: 柱高百分比, text: 浮层文案 }；null 表示未悬停
+      // 双币时 center / ratio 来自鼠标所指的那根柱，而不是日期槽（Issue #2）
       const [hover, setHover] = useState(null)
       const points = Array.isArray(series) ? series : []
       // 成本指标：两个币种走双轴双柱；>2 仍给出口文案（三轴不可读，明确不做）
@@ -1432,6 +1442,14 @@ window.__ModuleLoader__.load({
       const emptyMessage = costBlocked
         ? tr('多币种下成本柱不可用，请切换其他指标')
         : (points.length === 0 || !hasData ? tr('范围内暂无消耗') : null)
+      // 双币按「柱」命中：中心取柱 rect 相对绘图区，高度取该序列的归一化值；无柱可命中的空白回落槽中心。
+      const centerOfBar = (event, index) => {
+        const plot = event.currentTarget.closest('[data-testid="token-dash-trend-plot-area"]')
+        const plotRect = plot?.getBoundingClientRect()
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (plotRect === undefined || plotRect.width <= 0) return ((index + 0.5) / points.length) * 100
+        return Math.max(0, Math.min(100, ((rect.left + rect.width / 2 - plotRect.left) / plotRect.width) * 100))
+      }
       const axisTicks = emptyMessage === null ? trendAxisTicks({ floor, max, metric, currency: costCurrency }) : []
       const rightTicks = emptyMessage === null && dual
         ? trendAxisTicks({ floor: 0, max: secondaryMax, metric, currency: secondary })
@@ -1499,23 +1517,43 @@ window.__ModuleLoader__.load({
                   key: point.dayKey,
                   'data-testid': `token-dash-trend-slot-${point.dayKey}`,
                   style: dual ? { ...styles.trendSlot, display: 'flex', alignItems: 'flex-end', gap: 1 } : styles.trendSlot,
-                  onMouseEnter: () => setHover({
-                    center: ((index + 0.5) / points.length) * 100,
-                    ratio,
-                    text: hoverText,
-                  }),
+                  onMouseEnter: dual
+                    // 柱自身会先写入精确位置；这里只在进入槽内空白（零高柱）时回落到槽中心 + 主序列
+                    ? (event) => {
+                      if (event.target.closest?.('[data-td-series]') !== null) return
+                      setHover({
+                        center: ((index + 0.5) / points.length) * 100,
+                        ratio,
+                        text: hoverText,
+                      })
+                    }
+                    : () => setHover({
+                      center: ((index + 0.5) / points.length) * 100,
+                      ratio,
+                      text: hoverText,
+                    }),
                 },
                   dual
                     ? [
                       h('span', {
                         key: primary,
                         'data-testid': `token-dash-trend-bar-${point.dayKey}-${primary}`,
+                        'data-td-series': primary,
                         style: { ...styles.trendBar, flex: '1 1 0', height: `${ratio}%`, background: ratio === 0 ? 'transparent' : T.accent },
+                        onMouseEnter: (event) => {
+                          event.stopPropagation()
+                          setHover({ center: centerOfBar(event, index), ratio, text: hoverText })
+                        },
                       }),
                       h('span', {
                         key: secondary,
                         'data-testid': `token-dash-trend-bar-${point.dayKey}-${secondary}`,
+                        'data-td-series': secondary,
                         style: { ...styles.trendBar, flex: '1 1 0', height: `${secondaryRatio}%`, background: secondaryRatio === 0 ? 'transparent' : T.series2 },
+                        onMouseEnter: (event) => {
+                          event.stopPropagation()
+                          setHover({ center: centerOfBar(event, index), ratio: secondaryRatio, text: hoverText })
+                        },
                       }),
                     ]
                     : h('span', {
@@ -1590,16 +1628,20 @@ window.__ModuleLoader__.load({
 
     function windowLabel(key) { return { '5h': '5h', week: tr('周'), month: tr('月') }[key] ?? key }
 
+    function subscriptionEmptyText(provider) {
+      return provider.quotaError?.kind === 'unlimited' ? tr('不限量') : tr('套餐查询失败')
+    }
+
     function subscriptionText(provider) {
       const windows = Array.isArray(provider.windows) ? provider.windows : []
-      if (windows.length === 0) return tr('套餐查询失败')
+      if (windows.length === 0) return subscriptionEmptyText(provider)
       return windows.slice(0, 3).map((plan) => `${windowLabel(plan.key)} ${fmtPercent(plan.usedPercent)}`).join(' · ')
     }
 
     /** P1 订阅窗口：复用 P0 的 SubWindow（横排、不显示时间），最多三窗。 */
     function subscriptionNodes(provider) {
       const windows = Array.isArray(provider.windows) ? provider.windows : []
-      if (windows.length === 0) return [h('span', { key: 'fail', style: styles.muted }, tr('套餐查询失败'))]
+      if (windows.length === 0) return [h('span', { key: 'fail', style: styles.muted }, subscriptionEmptyText(provider))]
       const nodes = []
       for (const [index, plan] of windows.slice(0, 3).entries()) {
         // 分隔符用 U+30FB（片假名中点）且**不带两侧空格**（Issue #1）：
@@ -1830,7 +1872,7 @@ window.__ModuleLoader__.load({
      * headerActions 不再需要 marginInlineEnd 负偏移——那是为抵消 ⓘ 的视觉留白。
      */
     function PanelHeader({ onRefresh, refreshing, onClose, stale = false, failed = false }) {
-      return h('div', { style: styles.header },
+      return h('div', { 'data-testid': 'token-dash-panel-header', style: styles.header },
         h('b', { style: styles.title }, tr('当前模型')),
         h('div', { style: styles.headerActions },
           // 任一接口失败时，刷新位换成带文字的「重试」：全屏只保留这一个入口，
@@ -1928,14 +1970,16 @@ window.__ModuleLoader__.load({
           current.kind === 'subscription'
             ? h(P2Windows, { provider: current })
             : h(P2Summary, { provider: current, summary }),
-          h('div', { style: { marginTop: 12, ...styles.rangeCapsule } }, h(Segmented, {
-            value: range, onChange: setRange, label: tr('时间范围'),
-            options: RANGES.map(([value, label]) => ({ value, label: tr(label) })),
-          })),
-          usage === null && usageLoading
-            ? h('div', { style: styles.empty }, tr('范围数据加载中…'))
-            : h(TokenTable, { rows }),
-          h('div', { style: styles.footer },
+          // 范围组（v3.22）：胶囊 + 表格组内 8，外层由 panel 的 gap 12 分段
+          h('div', { 'data-testid': 'token-dash-p2-range-group', style: styles.p2RangeGroup },
+            h('div', { style: styles.rangeCapsule }, h(Segmented, {
+              value: range, onChange: setRange, label: tr('时间范围'),
+              options: RANGES.map(([value, label]) => ({ value, label: tr(label) })),
+            })),
+            usage === null && usageLoading
+              ? h('div', { style: styles.empty }, tr('范围数据加载中…'))
+              : h(TokenTable, { rows })),
+          h('div', { 'data-testid': 'token-dash-p2-footer', style: styles.footer },
             h('span', { 'data-testid': 'token-dash-updated', style: { color: T.weak, fontSize: 12 } },
               updated === null ? '' : tr('更新于 {time}', { time: updated })),
             canOpen
@@ -1985,7 +2029,7 @@ window.__ModuleLoader__.load({
       const percent = hasBudget ? Number(budget.percent) * 100 : null
       const balance = balanceText(provider, summary?.showBalance)
       return h(React.Fragment, null,
-        h('div', { style: styles.providerLine },
+        h('div', { 'data-testid': 'token-dash-p2-provider', style: styles.providerLine },
           h('span', { style: styles.title, title: provider.name }, provider.name),
           h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
             h(StaleBadge, { provider }),
@@ -2090,18 +2134,17 @@ window.__ModuleLoader__.load({
     }
     function P2Windows({ provider }) {
       const windows = Array.isArray(provider.windows) ? provider.windows : []
-      return h(React.Fragment, null,
-        h('div', { style: styles.providerLine },
+      // 订阅块（v3.22）：供应商行 + 窗口行组内 8；窗口三列间距 12。
+      // 倒计时已是正常流，不再需要旧的 paddingBottom 补偿（Issue #3）
+      return h('div', { 'data-testid': 'token-dash-p2-sub-block', style: styles.p2SubBlock },
+        h('div', { 'data-testid': 'token-dash-p2-provider', style: styles.providerLine },
           h('span', { style: styles.title, title: provider.name }, provider.name),
           h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
             h(StaleBadge, { provider }),
             h('span', { style: styles.providerChip }, `[ ${tr('订阅')} ]`))),
         windows.length === 0
-          ? h('div', { style: styles.empty }, tr('套餐查询失败'))
-          // 倒计时是绝对定位（锚在圆环下方），故用 grid 分列 + 底部内边距容纳第二行
-          : h('div', {
-            style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, paddingBottom: 15 },
-          }, windows.map((plan, index) => h(WindowRow, {
+          ? h('div', { style: styles.empty }, subscriptionEmptyText(provider))
+          : h('div', { 'data-testid': 'token-dash-p2-windows', style: styles.p2Windows }, windows.map((plan, index) => h(WindowRow, {
             key: plan.key,
             providerId: provider.id,
             plan,
@@ -2437,8 +2480,32 @@ window.__ModuleLoader__.load({
       })
     }
 
+    const REGION_TEXT = { cn: '国内', global: '国际' }
+    /** P3 订阅卡区域徽标：无区域能力不渲染；双 Key 可切，单 Key 只读。 */
+    function RegionChip({ provider, prefs, onSave }) {
+      const regions = Array.isArray(provider.regions) ? provider.regions : []
+      if (regions.length === 0) return null
+      const override = prefs?.providerRegion?.[provider.id]
+      const shown = override ?? provider.region
+      const label = shown === undefined ? tr('自动') : `${override === undefined ? tr('自动') : tr('手动')} · ${tr(REGION_TEXT[shown] ?? shown)}`
+      if (regions.length < 2) return h('span', { style: styles.regionChip }, label)
+      const next = override === undefined ? 'cn' : override === 'cn' ? 'global' : undefined
+      return h('button', {
+        type: 'button',
+        'data-testid': `token-dash-region-${provider.id}`,
+        title: tr('切换区域：自动 / 国内 / 国际'),
+        style: styles.regionChip,
+        onClick: () => {
+          const map = { ...(prefs?.providerRegion ?? {}) }
+          if (next === undefined) delete map[provider.id]
+          else map[provider.id] = next
+          void onSave({ providerRegion: map })
+        },
+      }, label)
+    }
+
     /** P3 订阅卡：每 provider 一张，窗口按实际数量一排等分。 */
-    function QuotaTable({ providers }) {
+    function QuotaTable({ providers, prefs, onSave }) {
       return h('div', { 'data-testid': 'token-dash-quota-table', style: styles.quotaCards },
         ...providers.map((provider) => {
           const windows = Array.isArray(provider.windows) ? provider.windows : []
@@ -2447,9 +2514,11 @@ window.__ModuleLoader__.load({
           },
             h('div', { style: styles.apiCardHead },
               h('span', { style: styles.apiCardName, title: provider.name }, provider.name),
-              h('span', { style: styles.apiChip }, `[ ${tr('订阅')} ]`)),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                h(RegionChip, { provider, prefs, onSave }),
+                h('span', { style: styles.apiChip }, `[ ${tr('订阅')} ]`))),
             windows.length === 0
-              ? h('div', { style: styles.empty }, tr('套餐查询失败'))
+              ? h('div', { style: styles.empty }, subscriptionEmptyText(provider))
               : h('div', {
                 style: { ...styles.quotaWindows, gridTemplateColumns: `repeat(${windows.length}, minmax(0,1fr))` },
               }, windows.map((plan) => h(QuotaCell, {
@@ -2622,7 +2691,7 @@ window.__ModuleLoader__.load({
               label: tr('重新检测订阅配额'), testid: 'token-dash-board-rescan',
               disabled: refreshing, onClick: () => { void refreshSubs() },
             }, h(Icon, { name: refreshing ? 'loader' : 'refresh', size: 13 }))),
-          h(QuotaTable, { providers: subscriptions })) : null,
+          h(QuotaTable, { providers: subscriptions, prefs, onSave: savePrefs })) : null,
         emptyAll ? h('div', { 'data-testid': 'token-dash-board-empty', style: styles.cardBox },
           h('div', { style: styles.empty }, degraded ? tr('供应商探测失败') : tr('未检测到已配置供应商')),
           degraded ? h('button', { type: 'button', style: styles.button, onClick: () => { void refresh() } }, tr('重试')) : null) : null,

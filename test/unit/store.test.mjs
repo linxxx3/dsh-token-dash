@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { COST_MODEL_VERSION, loadPrefs, loadState, recoverState, saveJson, saveMonths } from '../../src/store.js'
+import { COST_MODEL_VERSION, loadPrefs, loadState, normalizeRegionMap, recoverState, saveJson, saveMonths } from '../../src/store.js'
 
 function row(input, output, requests) {
   return { input, cacheRead: 0, cacheWrite: 0, output, requests, cost: 0, priced: true }
@@ -162,6 +162,23 @@ test('loadState 为旧 daily.json 补齐 providerKinds', async () => {
     })
     const state = await loadState(dir)
     assert.deepEqual(state.providerKinds, {})
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('providerRegion：只接受 cn/global，按 provider 别名归一', () => {
+  assert.deepEqual(normalizeRegionMap({ 'minimax-cn': 'cn', minimax: 'global', zhipu: 'cn', broken: 'eu' }), { minimax: 'global', zhipu: 'cn' })
+  assert.deepEqual(normalizeRegionMap(null), {})
+  assert.deepEqual(normalizeRegionMap([]), {})
+})
+
+test('loadPrefs 保留 providerRegion 白名单，非法值丢弃', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'td-store-region-'))
+  try {
+    await saveJson(dir, 'prefs.json', { version: 1, providerRegion: { 'minimax-cn': 'cn', minimax: 'mars' } })
+    const prefs = await loadPrefs(dir, null)
+    assert.deepEqual(prefs.providerRegion, { minimax: 'cn' })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

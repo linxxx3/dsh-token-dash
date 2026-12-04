@@ -72,6 +72,10 @@ const css = [
   `--trend-bar-radius: ${SPEC.trend.barRadius}px;`,
   `--trend-bar-gap: ${SPEC.trend.barGap}px;`,
   `--trend-tick-font: ${SPEC.trend.tickFont}px;`,
+  `--panel-padding: ${SPEC.panel.padding}px;`,
+  `--panel-radius: ${SPEC.panel.radius}px;`,
+  `--panel-gap-section: ${SPEC.panel.gapSection}px;`,
+  `--panel-gap-group: ${SPEC.panel.gapGroup}px;`,
 ].join('\n    ')
 
 // 支持 `drafts/<name>`：探索稿放 drafts/，定稿移 templates/；输出统一加 draft- 前缀避免撞名

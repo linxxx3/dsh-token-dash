@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  See today's model spend, monthly budget headroom, plus usage and subscription windows for 8 providers right next to the DSH input box.<br />
+  See today's model spend, monthly budget headroom, plus usage and subscription windows for 9 providers right next to the DSH input box.<br />
   Paste a key and the billing mode is detected automatically; cost, Tokens and cache hits are estimated locally, and the current month can be exported.
 </p>
 
@@ -53,7 +53,7 @@ Providers without a key get no card. A failed query keeps the last value and mar
 
 ## Supported subscriptions & API keys
 
-Four of the eight providers expose subscription windows (GLM / Kimi / OpenCode Go / Command Code); the other four expose balance or usage only (DeepSeek / OpenRouter / Qwen / Ollama). GLM and Kimi fall back to API usage when their key returns no subscription windows. Any other provider is still recorded, but gets no balance card.
+Five of the nine providers expose subscription windows (GLM / Kimi / OpenCode Go / Command Code / MiniMax); the other four expose balance or usage only (DeepSeek / OpenRouter / Qwen / Ollama). GLM and Kimi fall back to API usage when their key returns no subscription windows. Any other provider is still recorded, but gets no balance card.
 
 | Provider | Key / credential | What you get |
 |---|---|---|
@@ -65,10 +65,12 @@ Four of the eight providers expose subscription windows (GLM / Kimi / OpenCode G
 | OpenCode Go | `OPENCODE_API_KEY` / `OPENCODE_GO_API_KEY` | Subscription: 5h / weekly / monthly windows (USD) |
 | Command Code | `COMMAND_CODE_API_KEY` + `COMMAND_CODE_ORG_ID` | Subscription: 5h + weekly windows, credits (CNY) |
 | Ollama Cloud | `OLLAMA_API_KEY` | API: plan + purchased credits (USD), 30-day channel usage |
+| MiniMax | `MINIMAX_CN_API_KEY` (China) / `MINIMAX_API_KEY` (global) | Subscription: 5h + weekly windows, region auto-detected; `sk-api-` keys show balance |
 | Any other provider | None | API: priced by model name; unpriced rows can be backfilled |
 
 - Save keys under the names above in DSH's credential settings; the plugin reads only host `credentials` (not env vars or login files) and detects them automatically. Subscription providers can be rechecked from the dashboard footer.
 - For Ollama, use a custom OpenAI-compatible provider with route id `ollama`; OpenCode Go reuses `OPENCODE_API_KEY` once the LLM route is configured.
+- MiniMax needs only a key: the plugin detects China vs global automatically; with both keys configured, the region badge on the subscription card switches between them (read-only with a single key).
 - Subscription models count Tokens but not cost; the billing mode is fixed per key, and a failed balance query never resets today's ledger.
 - **Not covered**: no cookies, console scraping, host config or local login state.
 

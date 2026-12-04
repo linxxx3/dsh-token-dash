@@ -4,6 +4,82 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.6.0-local.2] - 2026-12-05
+
+> 本地构建，未发布
+
+### 中文
+
+#### 修改
+
+**Kimi Coding 配额**
+
+- Kimi Coding 配额请求携带官方 CLI 身份头，并按线上 snake_case 与官方 schema 的 camelCase 双命名解析；5 小时、周、月窗口可正常显示，重置时间兼容 ISO 字符串。
+
+**双币费用趋势**
+
+- 「费用」趋势同时含人民币与美元时，虚线、圆点和浮层跟随鼠标所指的那根柱，不再固定停在日期槽中心或按人民币柱高落点。
+
+**P2 订阅浮层**
+
+- 订阅窗口行不再贴住标题和供应商名；窗口行到范围选择、范围选择到表格统一为 8 / 12 的间距节奏，去掉窗口行下方的历史空白。
+
+### English
+
+#### Changes
+
+**Kimi Coding quota**
+
+- Kimi Coding quota requests now send the official CLI user-agent and accept both the wire snake_case and official camelCase field names; 5-hour, weekly and monthly windows render again, and reset times may be ISO strings.
+
+**Dual-currency cost trend**
+
+- When the cost trend contains both CNY and USD, the guide line, dot and tooltip follow the bar under the pointer instead of staying at the slot center or using the CNY bar height.
+
+**P2 subscription panel**
+
+- The subscription window row no longer hugs the title and provider name; spacing from the window row to the range control and from the range control to the table now follows the same 8 / 12 rhythm, removing the legacy blank below the windows.
+
+## [2.6.0-local.1] - 2026-12-05
+
+> 本地构建，未发布
+
+### 中文
+
+#### 新增
+
+**MiniMax 订阅配额（Token Plan / M Plan）**
+
+- 订阅卡片显示 MiniMax 5 小时与周窗口；只需填 Key，插件自动识别国内站 / 国际站并使用对应币种。
+- 国内与国际两个 Key 都配置时，订阅卡顶部的区域徽标可切换显示哪个区域；只有一把 Key 时徽标为只读。
+- 按量 Key（`sk-api-` 开头）自动查询账户余额，不再显示为「套餐查询失败」。
+- 没有可计窗口的存量不限量套餐显示「不限量」；国内订阅卡片恢复显示「本月估算」。
+
+#### 修改
+
+**供应商与计费口径**
+
+- 支持的供应商从 8 家增加到 9 家。
+- MiniMax 订阅账号的用量统一按订阅口径记账，不再计入 API 费用。
+
+### English
+
+#### Added
+
+**MiniMax subscription quota (Token Plan / M Plan)**
+
+- Subscription cards show MiniMax 5-hour and weekly windows; a key alone is enough, the plugin detects the China or global site and uses the matching currency.
+- When both regional keys are configured, a region badge on the subscription card switches which site is shown; with a single key the badge is read-only.
+- Pay-as-you-go keys (`sk-api-`) query the account balance automatically instead of showing "quota query failed".
+- Legacy unlimited plans with no measurable window show "Unlimited"; China subscription cards show "estimated this month" again.
+
+#### Changes
+
+**Providers and billing basis**
+
+- Supported providers increased from 8 to 9.
+- MiniMax subscription usage is now billed as subscription and no longer charged as API cost.
+
 ## [2.5.1] - 2026-11-30
 
 ### 中文

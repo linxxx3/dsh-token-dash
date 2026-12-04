@@ -17,6 +17,8 @@ export const DEFAULT_PREFS = {
   priceOverrides: {},
   /** 币种声明：仅认文件，无 UI；`{ [providerId]: 'CNY' | 'USD' }`。 */
   providerCurrency: {},
+  /** 区域手动覆盖（仅带区域能力的 provider）：`{ [providerId]: 'cn' | 'global' }`；缺省自动探测。 */
+  providerRegion: {},
 }
 
 function quoteOf(raw) {
@@ -61,6 +63,18 @@ export function normalizeCurrencyMap(raw) {
     const id = normalizeProvider(key)
     if (id === 'unknown') continue
     if (value === 'CNY' || value === 'USD') out[id] = value
+  }
+  return out
+}
+
+/** 区域声明只接受 cn / global；其余值丢弃（与币种声明同口径）。 */
+export function normalizeRegionMap(raw) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const id = normalizeProvider(key)
+    if (id === 'unknown') continue
+    if (value === 'cn' || value === 'global') out[id] = value
   }
   return out
 }
@@ -293,6 +307,7 @@ export async function loadPrefs(dir, logger) {
     showBalance: prefs?.showBalance !== false,
     priceOverrides: normalizeOverrides(prefs?.priceOverrides),
     providerCurrency: normalizeCurrencyMap(prefs?.providerCurrency),
+    providerRegion: normalizeRegionMap(prefs?.providerRegion),
   }
 }
 

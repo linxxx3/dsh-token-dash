@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>P2 纵向节奏 · 现状 vs 方案 B</title>
+<style>
+  :root { /*__SPEC_CSS__*/ }
+  /*__BASE_CSS__*/
+  body { padding: 20px 24px; }
+  .page { width: 100%; max-width: 860px; margin: 0 auto; }
+  section { margin-bottom: 26px; }
+  .note { font-size: 11px; color: var(--weak); margin: 4px 0 12px; line-height: 1.7; }
+  .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .case { display: flex; flex-direction: column; gap: 8px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; align-self: flex-start; }
+  .tag.old { color: #f0a35e; border: 1px solid color-mix(in srgb, #f0a35e 40%, transparent); }
+  .tag.new { color: #6fbf73; border: 1px solid color-mix(in srgb, #6fbf73 40%, transparent); }
+
+  .panel {
+    width: 380px; box-sizing: border-box; padding: 16px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+    color: var(--text); font-size: 13px;
+  }
+  .ph { display: flex; align-items: center; justify-content: space-between; height: 28px; }
+  .ph .t { font-size: 13px; font-weight: 600; }
+  .ph .acts { display: flex; gap: 4px; }
+  .ph .acts span {
+    width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .sub-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 13px; }
+  .sub-head .name { font-weight: 600; }
+  .sub-head .chip { font-size: 12px; color: var(--muted); }
+
+  .wins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .win { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; white-space: nowrap; }
+  .win:nth-child(1) { justify-self: start; }
+  .win:nth-child(2) { justify-self: center; }
+  .win:nth-child(3) { justify-self: end; }
+  .win .top { display: inline-flex; align-items: center; gap: 4px; }
+  .win .k { font-size: 12px; color: var(--muted); line-height: 16px; }
+  .win .pct { font-size: 12px; font-weight: 600; line-height: 16px; }
+  .win .time { font-size: 11px; color: var(--muted); line-height: 13px; }
+
+  .seg { display: flex; height: 28px; padding: 2px; gap: 2px; border-radius: 8px; background: rgba(255,255,255,.06); }
+  .seg span {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center;
+    height: 24px; border-radius: 6px; font-size: 11px; color: var(--muted);
+  }
+  .seg .on { background: rgba(255,255,255,.10); color: var(--text); }
+
+  .tbl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 8px; }
+  .tbl .h { font-size: 12px; color: var(--weak); padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .tbl .c { font-size: 13px; min-height: 28px; padding: 4px 0; border-bottom: 1px solid rgba(235,235,235,.06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbl .num { text-align: right; }
+  .tokens { display: inline-flex; gap: 4px; }
+  .tokens .sub { font-size: 11px; color: var(--muted); }
+
+  .ft { display: flex; align-items: center; justify-content: space-between; min-height: 22px; font-size: 12px; color: var(--muted); }
+  .ft .btn { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+  /* 现状：沿用 client.js 的零散 margin / 历史 paddingBottom */
+  .panel.cur .wins { padding-bottom: 15px; }
+  .panel.cur .range-wrap { margin-top: 12px; }
+  .panel.cur .ft { margin-top: 12px; }
+
+  /* 方案 B：所有纵向间距走 grid gap，12（组间）/ 8（组内） */
+  .panel.b { display: flex; flex-direction: column; gap: 12px; }
+  .panel.b .body { display: grid; gap: 12px; }
+  .panel.b .sub { display: grid; gap: 8px; }
+  .panel.b .range-group { display: grid; gap: 8px; }
+
+  .read { font-size: 10.5px; color: var(--weak); font-family: Consolas, monospace; line-height: 1.7; white-space: pre; }
+</style>
+</head>
+<body>
+<div class="page">
+  <section>
+    <h2>P2 订阅态 · 纵向节奏（真实 380px 宽 / 现有字号）</h2>
+    <p class="note">现状：窗口网格 <code>padding-bottom:15</code> + 胶囊 <code>margin-top:12</code> → 倒计时到胶囊 27px；标题到供应商名 0。方案 B：面板、内容、订阅块、胶囊组四层全部走 <code>gap</code>，组间 12 / 组内 8。</p>
+    <div class="row" id="sub-row"></div>
+  </section>
+
+  <section>
+    <h2>P2 API 态 · 同一套节奏的回归对照</h2>
+    <p class="note">B 套用同一面板骨架后，标题→摘要 12、摘要→胶囊 12、胶囊→表格 8；当前实现是 0 / 12 / 0。</p>
+    <div class="row" id="api-row"></div>
+  </section>
+</div>
+
+<script>window.__SPEC__ = /*__SPEC_JSON__*/</script>
+<script>/*__RING_JS__*/</script>
+<script>
+  const { p2, criticalSub } = window.__SPEC__.ring
+
+  const winHtml = (w) => {
+    const state = ringStateOf(w.pct, criticalSub)
+    return `<span class="win">
+      <span class="top"><span class="k">${w.key}</span>${ringSvg(p2.size, p2.stroke, w.pct, state)}<span class="pct ${state}">${w.pct.toFixed(1)}%</span></span>
+      <span class="time">${w.rel}</span>
+    </span>`
+  }
+
+  const segHtml = (active) => `<div class="seg" data-m="capsule">
+    ${['当天', '近7天', '近30天', '全部'].map((t) => `<span class="${t === active ? 'on' : ''}">${t}</span>`).join('')}
+  </div>`
+
+  const tableHtml = () => `<div class="tbl" data-m="table">
+    <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
+    <div class="c">glm-5.3</div><div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div><div class="c num">6</div><div class="c num">66.7%</div>
+    <div class="c">kimi-k2.6</div><div class="c num"><span class="tokens"><b>36.0k</b><span class="sub">[12.0k/20.0k/4.0k]</span></span></div><div class="c num">3</div><div class="c num">—</div>
+    <div class="c">minimax-m4</div><div class="c num"><span class="tokens"><b>8.4k</b><span class="sub">[6.0k/2.0k/0.4k]</span></span></div><div class="c num">2</div><div class="c num">—</div>
+  </div>`
+
+  const footHtml = () => `<div class="ft" data-m="footer"><span>更新于 12:30</span><span class="btn">全量看板</span></div>`
+
+  const headHtml = () => `<div class="ph" data-m="header"><span class="t">当前模型</span><span class="acts"><span>ⓘ</span><span>⟳</span><span>×</span></span></div>`
+
+  const providerHtml = () => `<div class="sub-head" data-m="provider"><span class="name">OpenCode Go</span><span class="chip">[ 订阅 ]</span></div>`
+
+  const windows = [
+    { key: '5h', pct: 5, rel: '1 小时后' },
+    { key: '周', pct: 30, rel: '3 天后' },
+    { key: '月', pct: 64, rel: '18 天后' },
+  ]
+
+  const subOld = `<div class="panel cur" data-panel="sub-old">
+    ${headHtml()}
+    ${providerHtml()}
+    <div class="wins" data-m="windows">${windows.map(winHtml).join('')}</div>
+    <div class="range-wrap">${segHtml('当天')}</div>
+    ${tableHtml()}
+    ${footHtml()}
+  </div>`
+
+  const subNew = `<div class="panel b" data-panel="sub-b">
+    ${headHtml()}
+    <div class="body">
+      <div class="sub">${providerHtml()}<div class="wins" data-m="windows">${windows.map(winHtml).join('')}</div></div>
+      <div class="range-group">${segHtml('当天')}${tableHtml()}</div>
+      ${footHtml()}
+    </div>
+  </div>`
+
+  const summaryHtml = () => `<div class="summary" data-m="summary" style="display:flex;align-items:center;justify-content:space-between;min-height:24px;font-size:12px">
+    <span>¥91.90 / ¥100.00</span><span>真实余额 ¥87.66</span>
+  </div>`
+
+  const apiOld = `<div class="panel cur" data-panel="api-old">
+    ${headHtml()}
+    ${summaryHtml()}
+    <div class="range-wrap">${segHtml('当天')}</div>
+    ${tableHtml()}
+    ${footHtml()}
+  </div>`
+
+  const apiNew = `<div class="panel b" data-panel="api-b">
+    ${headHtml()}
+    <div class="body">
+      ${summaryHtml()}
+      <div class="range-group">${segHtml('当天')}${tableHtml()}</div>
+      ${footHtml()}
+    </div>
+  </div>`
+
+  const caseHtml = (tag, cls, body) => `<div class="case"><span class="tag ${cls}">${tag}</span>${body}<pre class="read" data-read></pre></div>`
+
+  document.getElementById('sub-row').innerHTML =
+    caseHtml('现状（代码）', 'old', subOld) + caseHtml('方案 B（12 / 8）', 'new', subNew)
+  document.getElementById('api-row').innerHTML =
+    caseHtml('现状（代码）', 'old', apiOld) + caseHtml('方案 B（12 / 8）', 'new', apiNew)
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('[data-panel]').forEach((panel) => {
+      const box = (name) => panel.querySelector(`[data-m="${name}"]`).getBoundingClientRect()
+      const gap = (a, b) => (box(b).top - box(a).bottom).toFixed(1)
+      const kind = panel.dataset.panel
+      const head = box('header')
+      let out
+      if (kind.startsWith('sub')) {
+        const times = panel.querySelectorAll('.win .time')
+        const timeBottom = times[times.length - 1].getBoundingClientRect().bottom
+        out = [
+          `header→provider   ${gap('header', 'provider')}`,
+          `provider→windows ${(box('windows').top - box('provider').bottom).toFixed(1)}`,
+          `countdown→capsule ${(box('capsule').top - timeBottom).toFixed(1)}`,
+          `capsule→table    ${gap('capsule', 'table')}`,
+          `table→footer     ${gap('table', 'footer')}`,
+          `panel height     ${panel.getBoundingClientRect().height.toFixed(1)}`,
+        ].join('\n')
+      } else {
+        out = [
+          `header→summary   ${gap('header', 'summary')}`,
+          `summary→capsule  ${gap('summary', 'capsule')}`,
+          `capsule→table    ${gap('capsule', 'table')}`,
+          `table→footer     ${gap('table', 'footer')}`,
+          `panel height     ${panel.getBoundingClientRect().height.toFixed(1)}`,
+        ].join('\n')
+      }
+      panel.parentElement.querySelector('[data-read]').textContent = out
+    })
+  })
+</script>
+</body>
+</html>

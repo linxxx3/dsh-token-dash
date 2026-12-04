@@ -26,10 +26,15 @@ const ALIASES = {
   'command-code': 'command-code',
   'ollama-cloud': 'ollama',
   ollama: 'ollama',
+  minimax: 'minimax',
+  'minimax-cn': 'minimax',
+  'minimax-en': 'minimax',
+  'minimax-global': 'minimax',
+  minimaxi: 'minimax',
 }
 
 /** Display order is also the P3 pricing-link order. */
-export const PROVIDER_ORDER = ['deepseek-official', 'zhipu', 'moonshot', 'openrouter', 'qwen', 'opencode-go', 'command-code', 'ollama']
+export const PROVIDER_ORDER = ['deepseek-official', 'zhipu', 'moonshot', 'openrouter', 'qwen', 'opencode-go', 'command-code', 'ollama', 'minimax']
 
 const PROVIDERS = {
   'deepseek-official': {
@@ -127,6 +132,19 @@ const PROVIDERS = {
     prefixes: [],
     modelLabels: {},
     pricingUrl: 'https://ollama.com/pricing',
+  },
+  // 订阅套餐（Token Plan / M Plan）：不补默认模型行，模型 ID 随档位变化
+  minimax: {
+    id: 'minimax',
+    label: 'MiniMax',
+    currency: 'CNY',
+    subscription: true,
+    prefixes: [/^minimax/],
+    modelLabels: {
+      'minimax-m4': 'MiniMax-M4',
+      'minimax-m3.1-flash': 'MiniMax-M3.1-Flash',
+    },
+    pricingUrl: 'https://www.minimax.cn/m-plan',
   },
 }
 

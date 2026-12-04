@@ -29,17 +29,19 @@ export const RING = {
   },
 }
 
+/** 统一间距：4 的倍数，页面只用这六档 */
+const SPACING = {
+  xxs: 4,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 24,
+  xl: 32,
+}
+
 export const SPEC = {
   ring: RING,
-  /** 统一间距：4 的倍数，页面只用这六档 */
-  spacing: {
-    xxs: 4,
-    xs: 8,
-    sm: 12,
-    md: 16,
-    lg: 24,
-    xl: 32,
-  },
+  spacing: SPACING,
   /** P3 中栏内容宽与卡片网格 */
   layout: {
     contentWidth: 952, // 1000 中栏 − 24 × 2 padding
@@ -100,8 +102,21 @@ export const SPEC = {
     cellPaddingX: 4,
     dividerAlpha: 0.06,
   },
-  /** P2 浮层宽度区间 */
-  panel: { minWidth: 280, maxWidth: 480 },
+  /**
+   * P2 浮层：宽度区间与纵向节奏。
+   *
+   * 纵向只有两档，不再用零散 margin / paddingBottom 补偿（Issue #3）：
+   * - gapSection 12：标题 / 内容 / 胶囊组 / 底部 之间；
+   * - gapGroup 8：供应商行 / 窗口行、范围胶囊 / 表格 之间。
+   */
+  panel: {
+    minWidth: 280,
+    maxWidth: 480,
+    padding: SPACING.md,
+    radius: 12,
+    gapSection: SPACING.sm,
+    gapGroup: SPACING.xs,
+  },
 }
 
 /** auto-fit / minmax(minCard, 1fr) 在给定内容宽下的列数 */

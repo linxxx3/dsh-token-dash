@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>P2 订阅态 · 方案 B（12 / 8 节奏）</title>
+<style>
+  :root { /*__SPEC_CSS__*/ }
+  /*__BASE_CSS__*/
+  body { padding: 20px 24px; }
+  .page { width: 100%; max-width: 860px; margin: 0 auto; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+  .note { font-size: 11px; color: var(--weak); margin: 0 0 14px; line-height: 1.7; }
+  .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 22px; }
+  .case { display: flex; flex-direction: column; gap: 8px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; align-self: flex-start; color: #6fbf73; border: 1px solid color-mix(in srgb, #6fbf73 40%, transparent); }
+
+  .panel {
+    width: 380px; box-sizing: border-box; padding: 16px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+    color: var(--text); font-size: 13px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .ph { display: flex; align-items: center; justify-content: space-between; height: 28px; }
+  .ph .t { font-size: 13px; font-weight: 600; }
+  .ph .acts { display: flex; gap: 4px; }
+  .ph .acts span {
+    width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .sub { display: grid; gap: 8px; }
+  .sub-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 13px; }
+  .sub-head .name { font-weight: 600; }
+  .sub-head .chip { font-size: 12px; color: var(--muted); }
+
+  .wins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .win { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; white-space: nowrap; }
+  .win:nth-child(1) { justify-self: start; }
+  .win:nth-child(2) { justify-self: center; }
+  .win:nth-child(3) { justify-self: end; }
+  .win .top { display: inline-flex; align-items: center; gap: 4px; }
+  .win .k { font-size: 12px; color: var(--muted); line-height: 16px; }
+  .win .pct { font-size: 12px; font-weight: 600; line-height: 16px; }
+  .win .time { font-size: 11px; color: var(--muted); line-height: 13px; }
+
+  .seg { display: flex; height: 28px; padding: 2px; gap: 2px; border-radius: 8px; background: rgba(255,255,255,.06); }
+  .seg span { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 24px; border-radius: 6px; font-size: 11px; color: var(--muted); }
+  .seg .on { background: rgba(255,255,255,.10); color: var(--text); }
+
+  .range-group { display: grid; gap: 8px; }
+  .tbl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 8px; }
+  .tbl .h { font-size: 12px; color: var(--weak); padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .tbl .c { font-size: 13px; min-height: 28px; padding: 4px 0; border-bottom: 1px solid rgba(235,235,235,.06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbl .num { text-align: right; }
+  .tokens { display: inline-flex; gap: 4px; }
+  .tokens .sub { font-size: 11px; color: var(--muted); }
+
+  .summary { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 12px; }
+  .ft { display: flex; align-items: center; justify-content: space-between; min-height: 22px; font-size: 12px; color: var(--muted); }
+  .ft .btn { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11px; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+  .read { font-size: 10.5px; color: var(--weak); font-family: Consolas, monospace; line-height: 1.7; white-space: pre; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h2>P2 订阅态 · 方案 B</h2>
+  <p class="note">面板、订阅块、范围组全部走 grid gap：组间 12 / 组内 8。窗口行的 15px 历史内边距、胶囊 12px 上边距、底部 12px 上边距全部移除。</p>
+  <div class="row" id="sub-row"></div>
+  <h2>P2 API 态 · 同一骨架</h2>
+  <p class="note">回归对照：标题→摘要、摘要→胶囊 12；胶囊→表格 8；表格→底部 12。</p>
+  <div class="row" id="api-row"></div>
+</div>
+
+<script>window.__SPEC__ = /*__SPEC_JSON__*/</script>
+<script>/*__RING_JS__*/</script>
+<script>
+  const { p2, criticalSub } = window.__SPEC__.ring
+
+  const winHtml = (w) => {
+    const state = ringStateOf(w.pct, criticalSub)
+    return `<span class="win" data-m="windows">
+      <span class="top"><span class="k">${w.key}</span>${ringSvg(p2.size, p2.stroke, w.pct, state)}<span class="pct ${state}">${w.pct.toFixed(1)}%</span></span>
+      <span class="time">${w.rel}</span>
+    </span>`
+  }
+
+  const segHtml = () => `<div class="seg" data-m="capsule">
+    ${['当天', '近7天', '近30天', '全部'].map((t) => `<span class="${t === '当天' ? 'on' : ''}">${t}</span>`).join('')}
+  </div>`
+
+  const tableHtml = () => `<div class="tbl" data-m="table">
+    <div class="h">模型</div><div class="h num">Tokens</div><div class="h num">请求</div><div class="h num">命中</div>
+    <div class="c">glm-5.3</div><div class="c num"><span class="tokens"><b>52.0k</b><span class="sub">[20.0k/30.0k/2.0k]</span></span></div><div class="c num">6</div><div class="c num">66.7%</div>
+    <div class="c">kimi-k2.6</div><div class="c num"><span class="tokens"><b>36.0k</b><span class="sub">[12.0k/20.0k/4.0k]</span></span></div><div class="c num">3</div><div class="c num">—</div>
+    <div class="c">minimax-m4</div><div class="c num"><span class="tokens"><b>8.4k</b><span class="sub">[6.0k/2.0k/0.4k]</span></span></div><div class="c num">2</div><div class="c num">—</div>
+  </div>`
+
+  const footHtml = () => `<div class="ft" data-m="footer"><span>更新于 12:30</span><span class="btn">全量看板</span></div>`
+  const headHtml = () => `<div class="ph" data-m="header"><span class="t">当前模型</span><span class="acts"><span>ⓘ</span><span>⟳</span><span>×</span></span></div>`
+
+  const windows = [
+    { key: '5h', pct: 5, rel: '1 小时后' },
+    { key: '周', pct: 30, rel: '3 天后' },
+    { key: '月', pct: 64, rel: '18 天后' },
+  ]
+
+  const subPanel = (id, list, label) => `<div class="case">
+    <span class="tag">${label}</span>
+    <div class="panel" data-panel="${id}">
+      ${headHtml()}
+      <div class="sub">
+        <div class="sub-head" data-m="provider"><span class="name">OpenCode Go</span><span class="chip">[ 订阅 ]</span></div>
+        <div class="wins" data-m="windows">${list.map(winHtml).join('')}</div>
+      </div>
+      <div class="range-group">${segHtml()}${tableHtml()}</div>
+      ${footHtml()}
+    </div>
+    <pre class="read" data-read></pre>
+  </div>`
+
+  const apiPanel = () => `<div class="case">
+    <span class="tag">API 态</span>
+    <div class="panel" data-panel="api">
+      ${headHtml()}
+      <div class="summary" data-m="summary"><span>¥91.90 / ¥100.00</span><span>真实余额 ¥87.66</span></div>
+      <div class="range-group">${segHtml()}${tableHtml()}</div>
+      ${footHtml()}
+    </div>
+    <pre class="read" data-read></pre>
+  </div>`
+
+  document.getElementById('sub-row').innerHTML =
+    subPanel('sub3', windows, '订阅 · 3 窗') + subPanel('sub2', windows.slice(0, 2), '订阅 · 2 窗')
+  document.getElementById('api-row').innerHTML = apiPanel()
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('[data-panel]').forEach((panel) => {
+      const box = (name) => panel.querySelector(`[data-m="${name}"]`).getBoundingClientRect()
+      const gap = (a, b) => (box(b).top - box(a).bottom).toFixed(1)
+      let out
+      if (panel.dataset.panel.startsWith('sub')) {
+        const times = panel.querySelectorAll('.win .time')
+        const timeBottom = times[times.length - 1].getBoundingClientRect().bottom
+        out = [
+          `标题→供应商    ${gap('header', 'provider')}`,
+          `供应商→窗口    ${(box('windows').top - box('provider').bottom).toFixed(1)}`,
+          `倒计时→胶囊    ${(box('capsule').top - timeBottom).toFixed(1)}`,
+          `胶囊→表格      ${gap('capsule', 'table')}`,
+          `表格→底部      ${gap('table', 'footer')}`,
+        ].join('\n')
+      } else {
+        out = [
+          `标题→摘要      ${gap('header', 'summary')}`,
+          `摘要→胶囊      ${gap('summary', 'capsule')}`,
+          `胶囊→表格      ${gap('capsule', 'table')}`,
+          `表格→底部      ${gap('table', 'footer')}`,
+        ].join('\n')
+      }
+      panel.parentElement.querySelector('[data-read]').textContent = out
+    })
+  })
+</script>
+</body>
+</html>

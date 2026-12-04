@@ -10,6 +10,12 @@ export const OPENCODE_USAGE_FALLBACK = 'https://opencode.ai/api/v1/usage'
 export const COMMAND_CODE_CREDITS = 'https://api.commandcode.ai/alpha/billing/credits'
 export const OLLAMA_BALANCE = 'https://ollama.com/api/balance'
 export const OLLAMA_USAGE = 'https://ollama.com/api/usage'
+export const MINIMAX_REMAINS_CN = 'https://www.minimax.cn/v1/token_plan/remains'
+export const MINIMAX_REMAINS_CN_FALLBACK = 'https://api.minimax.cn/v1/token_plan/remains'
+export const MINIMAX_REMAINS_GLOBAL = 'https://www.minimax.io/v1/token_plan/remains'
+export const MINIMAX_REMAINS_GLOBAL_FALLBACK = 'https://api.minimax.io/v1/token_plan/remains'
+export const MINIMAX_BALANCE_CN = 'https://www.minimax.cn/account/query_balance'
+export const MINIMAX_BALANCE_GLOBAL = 'https://www.minimax.io/account/query_balance'
 
 function clampPercent(value) {
   const n = Number(value)
@@ -193,6 +199,61 @@ export function parseOllamaUsage(body) {
   }
 }
 
+function minimaxEpoch(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return undefined
+  if (n > 1e12) return n
+  return n > 1e9 ? n * 1000 : undefined
+}
+
+function minimaxWindow(row, prefix, key) {
+  const status = Number(row?.[`current_${prefix}_status`])
+  if (status === 3) return null
+  const remaining = pickNumber(row[`current_${prefix}_remaining_percent`])
+  const total = pickNumber(row[`current_${prefix}_total_count`])
+  const counts = pickNumber(row[`current_${prefix}_usage_count`])
+  const resetAt = minimaxEpoch(row[prefix === 'interval' ? 'end_time' : 'weekly_end_time'])
+  let usedPercent = remaining === null ? null : 100 - remaining
+  if (usedPercent === null && total !== null && total > 0 && counts !== null) {
+    usedPercent = ((total - Math.max(0, counts)) / total) * 100
+  }
+  if (usedPercent === null || (resetAt === undefined && total === 0)) return null
+  return { key, usedPercent: round2(clampPercent(status === 2 ? 100 : usedPercent)), resetAt, source: 'official' }
+}
+
+/** MiniMax Token Plan / M Plan：只读 general 桶的 5h 与周窗口。 */
+export function parseMiniMaxRemains(body) {
+  const code = Number(body?.base_resp?.status_code ?? 0)
+  if (Number.isFinite(code) && code !== 0) {
+    return { windows: [], businessError: { kind: code === 1004 ? 'auth' : 'business', statusCode: code } }
+  }
+  const rows = Array.isArray(body?.model_remains) ? body.model_remains : []
+  const general = rows.filter((row) => String(row?.model_name ?? '').toLowerCase() === 'general')
+  const windows = []
+  let unlimited = false
+  for (const row of general) {
+    for (const [prefix, key] of [['interval', '5h'], ['weekly', 'week']]) {
+      if (Number(row?.[`current_${prefix}_status`]) === 3) { unlimited = true; continue }
+      const window = minimaxWindow(row, prefix, key)
+      if (window !== null && !windows.some((item) => item.key === key)) windows.push(window)
+    }
+  }
+  return { windows, ...(windows.length === 0 && unlimited ? { unlimited: true } : {}) }
+}
+
+/** sk-api- 按量 Key 的账户余额；缺 available_amount 记 error，不写 0。 */
+export function parseMiniMaxBalance(body) {
+  const code = Number(body?.base_resp?.status_code ?? 0)
+  if (Number.isFinite(code) && code !== 0) {
+    return { balance: { amount: null, status: 'error', updatedAt: Date.now(), _error: { kind: code === 1004 ? 'auth' : 'business', statusCode: code } } }
+  }
+  const amount = pickNumber(body?.available_amount, body?.data?.available_amount)
+  if (amount === null) {
+    return { balance: { amount: null, status: 'error', updatedAt: Date.now(), _error: { kind: 'parse' } } }
+  }
+  return { balance: { amount, status: 'ok', updatedAt: Date.now() } }
+}
+
 export const PROVIDER_SOURCES = [
   { id: 'deepseek-official', kind: 'api', currency: 'CNY', legacy: 'deepseek' },
   { id: 'zhipu', kind: 'subscription', currency: 'CNY', legacy: 'glm' },
@@ -222,6 +283,25 @@ export const PROVIDER_SOURCES = [
     credential: { type: 'bearer', refs: ['OLLAMA_API_KEY'] },
     quota: { url: OLLAMA_BALANCE, parse: parseOllamaBalance },
     usage: { url: OLLAMA_USAGE, range: '30d', parse: parseOllamaUsage },
+  },
+  {
+    id: 'minimax',
+    kind: 'subscription',
+    currency: 'CNY',
+    // 区域自动探测；凭据名只决定先探哪个区
+    credential: { type: 'bearer', refs: ['MINIMAX_CN_API_KEY', 'MINIMAX_API_KEY'] },
+    quota: {
+      hint: { MINIMAX_CN_API_KEY: 'cn', MINIMAX_API_KEY: 'global' },
+      probeTimeoutMs: 4000,
+      regions: {
+        cn: { currency: 'CNY', urls: [MINIMAX_REMAINS_CN, MINIMAX_REMAINS_CN_FALLBACK], balanceUrl: MINIMAX_BALANCE_CN },
+        global: { currency: 'USD', urls: [MINIMAX_REMAINS_GLOBAL, MINIMAX_REMAINS_GLOBAL_FALLBACK], balanceUrl: MINIMAX_BALANCE_GLOBAL },
+      },
+      // sk-cp- = 订阅 Key；sk-api- = 按量 Key（查套餐没有意义）
+      keyKinds: [['sk-cp-', 'subscription'], ['sk-api-', 'paygo']],
+      paygo: { parse: parseMiniMaxBalance },
+      parse: parseMiniMaxRemains,
+    },
   },
 ]
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { logAdapterEvents, logAdapterFailures, missSignature, parseGlmQuota, parseKimiQuota, parseOpenRouterCredits, readProviders, readSubscriptions, toSnapshot } from '../../src/adapters.js'
+import { logAdapterEvents, logAdapterFailures, missSignature, parseGlmQuota, parseKimiQuota, parseOpenRouterCredits, readProviders, readSubscriptions, resetRegionPins, toSnapshot } from '../../src/adapters.js'
 import { parseCommandCodeCredits, parseOpenCodeUsage } from '../../src/quota-sources.js'
 import { emptyState, stampProviderKinds } from '../../src/core.js'
 
@@ -62,10 +62,53 @@ test('GLM empty/malformed returns no windows', () => {
 
 test('Kimi current usages and legacy limits', () => {
   const current = parseKimiQuota({ data: { usages: { limit_5h: { used_ratio: 30, reset_time: 1 }, limit_month_code: { used_ratio: 12, reset_time: 2 } }, usage: { used_ratio: 18, reset_time: 3 } } })
-  assert.deepEqual(current.map((item) => [item.key, item.usedPercent]), [['5h', 30], ['month', 12], ['week', 18]])
+  assert.deepEqual(current.map((item) => [item.key, item.usedPercent]), [['5h', 30], ['week', 18], ['month', 12]])
   const legacy = parseKimiQuota({ limits: [{ detail: { limit: 100, remaining: 70, resetTime: 10 } }, { detail: { limit: 100, remaining: 60, resetTime: 20 } }], usage: { limit: 100, used: 18, resetTime: 30 } })
   assert.equal(legacy.find((item) => item.key === '5h').usedPercent, 40)
   assert.equal(legacy.find((item) => item.key === 'week').usedPercent, 18)
+})
+
+test('Kimi usages accept snake_case and camelCase, ISO reset, 5h/week/month order', () => {
+  const camel = parseKimiQuota({ data: { usages: {
+    limit5h: { usedRatio: 30, resetTime: '2026-12-05T12:00:00Z' },
+    limit7d: { usedRatio: 18 },
+    monthTotal: { usedRatio: 12 },
+  } } })
+  assert.deepEqual(camel.map((item) => [item.key, item.usedPercent]), [['5h', 30], ['week', 18], ['month', 12]])
+  assert.equal(camel[0].resetAt, Date.parse('2026-12-05T12:00:00Z'))
+
+  const snake = parseKimiQuota({ data: { usages: {
+    limit_5h: { used_ratio: 5 },
+    limit_7d: { used_ratio: 7 },
+    limit_month_code: { used_ratio: 9 },
+  } } })
+  assert.deepEqual(snake.map((item) => [item.key, item.usedPercent]), [['5h', 5], ['week', 7], ['month', 9]])
+
+  const monthCode = parseKimiQuota({ data: { usages: { monthCode: { usedRatio: 11 } } } })
+  assert.deepEqual(monthCode.map((item) => [item.key, item.usedPercent]), [['month', 11]])
+})
+
+test('Kimi coding quota sends CLI user-agent', async () => {
+  const seen = []
+  const restore = mockFetch(async (url, init) => {
+    seen.push({ url: String(url), headers: init?.headers ?? {} })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { usages: { limit_5h: { used_ratio: 30, reset_time: 1 } } } }),
+    }
+  })
+  try {
+    const providers = await readProviders(ctxWith({ KIMI_API_KEY: 'sk-test' }), { billingModes: { moonshot: 'subscription' } })
+    const moonshot = providers.find((item) => item.id === 'moonshot')
+    assert.deepEqual(moonshot.windows.map((item) => [item.key, item.usedPercent]), [['5h', 30]])
+    const call = seen.find((item) => item.url.includes('/coding/v1/usages'))
+    assert.ok(call, 'Kimi coding usage endpoint must be requested')
+    assert.equal(call.headers['user-agent'], 'KimiCLI/1.6')
+    assert.match(call.headers.authorization, /^Bearer sk-test$/)
+  } finally {
+    restore()
+  }
 })
 
 test('OpenRouter credits', () => {
@@ -153,6 +196,7 @@ test('readProviders 空结果附带 misses，区分未配置与隐藏', async ()
     'opencode-go:none',
     'command-code:none',
     'ollama:none',
+    'minimax:none',
   ])
   const hidden = await readProviders(ctxWith({ DASHSCOPE_API_KEY: 'sk-test' }), { billingModes: { qwen: 'hide' } })
   assert.equal(hidden.misses.includes('qwen:hidden'), true)
@@ -437,7 +481,7 @@ test('OpenCode 凭据双名：OPENCODE_API_KEY 命中，旧名兜底', async () 
 test('缺凭据的声明式源进入 failures，并带尝试过的 ref 名', async () => {
   const none = await readProviders(ctxWith({}), {})
   const missing = none.failures.filter((item) => item.error?.kind === 'missing-credential')
-  assert.deepEqual(missing.map((item) => item.id), ['opencode-go', 'command-code', 'ollama'])
+  assert.deepEqual(missing.map((item) => item.id), ['opencode-go', 'command-code', 'ollama', 'minimax'])
   const opencode = missing.find((item) => item.id === 'opencode-go')
   assert.deepEqual(opencode.error.refs, ['OPENCODE_API_KEY', 'OPENCODE_GO_API_KEY'])
   // misses 契约不变
@@ -453,4 +497,177 @@ test('logAdapterFailures 输出缺凭据的 ref 名', () => {
   assert.deepEqual(events, [
     ['adapter.opencode', 'detect.fail', { errorKind: 'missing-credential', refs: ['OPENCODE_API_KEY', 'OPENCODE_GO_API_KEY'] }],
   ])
+})
+
+function minimaxQuotaBody(remaining = 42.5) {
+  return {
+    base_resp: { status_code: 0 },
+    model_remains: [{
+      model_name: 'general',
+      end_time: 1796400000000,
+      weekly_end_time: 1796800000000,
+      current_interval_status: 1,
+      current_interval_remaining_percent: remaining,
+      current_weekly_status: 1,
+      current_weekly_remaining_percent: 82,
+    }],
+  }
+}
+const isCnUrl = (url) => url.includes('minimax.cn')
+const isGlobalUrl = (url) => url.includes('minimax.io')
+
+test('MiniMax：Key 与国际站槽位不符时自动探测到另一区', async () => {
+  resetRegionPins()
+  let cnCalls = 0
+  let globalCalls = 0
+  const restore = mockFetch(async (url) => {
+    if (isCnUrl(url)) {
+      cnCalls += 1
+      return { ok: true, status: 200, json: async () => ({ base_resp: { status_code: 1004 } }) }
+    }
+    if (isGlobalUrl(url)) {
+      globalCalls += 1
+      return { ok: true, status: 200, json: async () => minimaxQuotaBody() }
+    }
+    return { ok: false, status: 404, json: async () => null }
+  })
+  try {
+    const providers = await readProviders(ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-test' }), {})
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(cnCalls, 1)
+    assert.equal(globalCalls, 1)
+    assert.equal(minimax.region, 'global')
+    assert.equal(minimax.currency, 'USD')
+    assert.equal(minimax.kind, 'subscription')
+    assert.deepEqual(minimax.windows.map((item) => [item.key, item.usedPercent]), [['5h', 57.5], ['week', 18]])
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：命中后 pin，第二轮只打一次请求', async () => {
+  resetRegionPins()
+  let calls = 0
+  const restore = mockFetch(async () => {
+    calls += 1
+    return { ok: true, status: 200, json: async () => minimaxQuotaBody() }
+  })
+  try {
+    const ctx = ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-test' })
+    await readProviders(ctx, {}, new Map())
+    assert.equal(calls, 1)
+    const providers = await readProviders(ctx, {}, new Map())
+    assert.equal(calls, 2)
+    assert.equal(providers.find((item) => item.id === 'minimax').region, 'cn')
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：手动区域无对应 Key 时忽略并记 manualMiss', async () => {
+  resetRegionPins()
+  const restore = mockFetch(async () => ({ ok: true, status: 200, json: async () => minimaxQuotaBody() }))
+  try {
+    const providers = await readProviders(ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-test' }), { providerRegion: { minimax: 'global' } })
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(minimax.region, 'cn')
+    assert.equal(minimax.manualMiss, true)
+    assert.deepEqual(minimax.regions, ['cn'])
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：双 Key 手动切区时只查对应区域并用自己的 Key', async () => {
+  resetRegionPins()
+  const seen = []
+  const restore = mockFetch(async (url, init) => {
+    seen.push({ url: String(url), auth: init?.headers?.authorization })
+    return { ok: true, status: 200, json: async () => minimaxQuotaBody() }
+  })
+  try {
+    const ctx = ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-cn', MINIMAX_API_KEY: 'sk-cp-global' })
+    const providers = await readProviders(ctx, { providerRegion: { minimax: 'global' } })
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(minimax.region, 'global')
+    assert.deepEqual(minimax.regions, ['cn', 'global'])
+    assert.equal(seen.length, 1)
+    assert.equal(isGlobalUrl(seen[0].url), true)
+    assert.equal(seen[0].auth, 'Bearer sk-cp-global')
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：sk-api- 按量 Key 只查余额，不出订阅卡', async () => {
+  resetRegionPins()
+  const urls = []
+  const restore = mockFetch(async (url) => {
+    urls.push(String(url))
+    if (String(url).includes('query_balance')) {
+      return { ok: true, status: 200, json: async () => ({ available_amount: 12.3 }) }
+    }
+    throw new Error('should not query token plan')
+  })
+  try {
+    const ctx = ctxWith({ MINIMAX_CN_API_KEY: 'sk-api-test' })
+    const providers = await readProviders(ctx, {})
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(minimax.kind, 'api')
+    assert.equal(minimax.balance.amount, 12.3)
+    assert.equal(minimax.balance.currency, 'CNY')
+    assert.deepEqual(minimax.windows, [])
+    assert.equal(urls.every((url) => url.includes('query_balance')), true)
+    const subs = await readSubscriptions(ctx, {})
+    assert.equal(subs.find((item) => item.id === 'minimax'), undefined)
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：网络失败不跨区（不把断网伪装成 Key 无效）', async () => {
+  resetRegionPins()
+  let cnCalls = 0
+  let globalCalls = 0
+  const restore = mockFetch(async (url) => {
+    if (isCnUrl(url)) { cnCalls += 1; throw new Error('network down') }
+    if (isGlobalUrl(url)) { globalCalls += 1; return { ok: true, status: 200, json: async () => minimaxQuotaBody() } }
+    return { ok: false, status: 404, json: async () => null }
+  })
+  try {
+    const providers = await readProviders(ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-test' }), {})
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(cnCalls, 2) // 主域 + 同区备域
+    assert.equal(globalCalls, 0)
+    assert.deepEqual(minimax.windows, [])
+    assert.equal(minimax.quotaError.kind, 'network')
+  } finally {
+    restore()
+    resetRegionPins()
+  }
+})
+
+test('MiniMax：两区都 1004 → auth，tried=2', async () => {
+  resetRegionPins()
+  let calls = 0
+  const restore = mockFetch(async () => {
+    calls += 1
+    return { ok: true, status: 200, json: async () => ({ base_resp: { status_code: 1004 } }) }
+  })
+  try {
+    const providers = await readProviders(ctxWith({ MINIMAX_CN_API_KEY: 'sk-cp-test' }), {})
+    const minimax = providers.find((item) => item.id === 'minimax')
+    assert.equal(calls, 2)
+    assert.equal(minimax.quotaError.kind, 'auth')
+    assert.equal(minimax.quotaError.tried, 2)
+    assert.equal(minimax.region, undefined)
+  } finally {
+    restore()
+    resetRegionPins()
+  }
 })

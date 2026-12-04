@@ -30,6 +30,8 @@ async function withHostTimeout(promise, label) {
 }
 const GLM_QUOTA = 'https://bigmodel.cn/api/monitor/usage/quota/limit'
 const KIMI_USAGES = 'https://api.kimi.com/coding/v1/usages'
+// 社区与官方 CLI 实测：缺该身份头时 usages 可能直接 404（Issue #1）
+const KIMI_UA = 'KimiCLI/1.6'
 const KIMI_BALANCE = 'https://api.moonshot.cn/v1/users/me/balance'
 const OPENROUTER_CREDITS = 'https://openrouter.ai/api/v1/credits'
 
@@ -55,42 +57,52 @@ export function parseGlmQuota(body) {
   return windows
 }
 
-function ratioWindow(key, raw) {
-  const used = clampPercent(raw?.used_ratio)
+/** Kimi 单个窗口：官方线上报文是 snake_case，官方 schema 名是 camelCase，两套都接。 */
+function kimiWindow(key, raw) {
+  if (raw === null || raw === undefined || typeof raw !== 'object') return undefined
+  const used = clampPercent(raw.used_ratio ?? raw.usedRatio ?? raw.used_percent ?? raw.usedPercent)
   if (used === null) return undefined
-  return { key, usedPercent: used, resetAt: Number(raw?.reset_time) || undefined, source: 'official' }
+  return { key, usedPercent: used, resetAt: kimiReset(raw), source: 'official' }
+}
+
+/** reset_time 可能是毫秒数、数字串或 ISO 字符串（官方 schema 为 string）。 */
+function kimiReset(raw) {
+  const value = raw?.reset_time ?? raw?.resetTime ?? raw?.reset_at ?? raw?.resetAt
+  if (value === undefined || value === null) return undefined
+  const numeric = Number(value)
+  if (Number.isFinite(numeric) && numeric > 0) return numeric
+  const parsed = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(parsed) ? parsed : undefined
 }
 
 export function parseKimiQuota(body) {
   const record = body?.data ?? body
-  const windows = []
   const usages = record?.usages
-  if (usages !== null && typeof usages === 'object') {
-    const five = ratioWindow('5h', usages.limit_5h)
-    const month = ratioWindow('month', usages.limit_month_code) ?? ratioWindow('month', usages.limit_month_total)
-    if (five) windows.push(five)
-    if (month) windows.push(month)
-  }
-  const weekly = ratioWindow('week', record?.usage)
-  if (weekly) windows.push(weekly)
-  if (windows.length === 0) {
-    const limits = Array.isArray(record?.limits) ? record.limits : []
-    const five = limits
-      .map((item) => {
-        const detail = item?.detail ?? item
-        const limit = Number(detail?.limit)
-        const used = detail?.used !== undefined ? Number(detail.used) : (limit - Number(detail?.remaining))
-        const percent = limit > 0 && Number.isFinite(used) ? clampPercent((used / limit) * 100) : null
-        return percent === null ? null : { key: '5h', usedPercent: percent, resetAt: Number(detail?.resetTime) || undefined, source: 'official' }
-      })
-      .filter(Boolean)
-      .sort((left, right) => (right.resetAt ?? 0) - (left.resetAt ?? 0))
-    if (five[0]) windows.push(five[0])
-    const usage = record?.usage
-    const limit = Number(usage?.limit)
-    const used = Number(usage?.used)
-    if (limit > 0 && Number.isFinite(used)) windows.push({ key: 'week', usedPercent: clampPercent((used / limit) * 100), resetAt: Number(usage.resetTime) || undefined, source: 'official' })
-  }
+  // 线上：usages.limit_5h / limit_7d / limit_month_total / limit_month_code；
+  // 官方 schema 名：limit5h / limit7d / monthTotal / monthCode。顺序统一为 5h / week / month。
+  const five = kimiWindow('5h', usages?.limit_5h ?? usages?.limit5h)
+  const week = kimiWindow('week', usages?.limit_7d ?? usages?.limit7d) ?? kimiWindow('week', record?.usage)
+  const month = kimiWindow('month', usages?.limit_month_code ?? usages?.monthCode)
+    ?? kimiWindow('month', usages?.limit_month_total ?? usages?.monthTotal)
+  const windows = [five, week, month].filter(Boolean)
+  if (windows.length > 0) return windows
+  // 旧结构兜底：limits[] + usage.limit / used
+  const limits = Array.isArray(record?.limits) ? record.limits : []
+  const legacyFive = limits
+    .map((item) => {
+      const detail = item?.detail ?? item
+      const limit = Number(detail?.limit)
+      const used = detail?.used !== undefined ? Number(detail.used) : (limit - Number(detail?.remaining))
+      const percent = limit > 0 && Number.isFinite(used) ? clampPercent((used / limit) * 100) : null
+      return percent === null ? null : { key: '5h', usedPercent: percent, resetAt: kimiReset(detail), source: 'official' }
+    })
+    .filter(Boolean)
+    .sort((left, right) => (right.resetAt ?? 0) - (left.resetAt ?? 0))
+  if (legacyFive[0]) windows.push(legacyFive[0])
+  const usage = record?.usage
+  const limit = Number(usage?.limit)
+  const used = Number(usage?.used)
+  if (limit > 0 && Number.isFinite(used)) windows.push({ key: 'week', usedPercent: clampPercent((used / limit) * 100), resetAt: kimiReset(usage), source: 'official' })
   return windows
 }
 
@@ -123,8 +135,8 @@ async function resolveKey(ctx, names) {
   return undefined
 }
 
-async function requestJson(url, headers) {
-  const response = await fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT) })
+async function requestJson(url, headers, timeoutMs = TIMEOUT) {
+  const response = await fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeoutMs) })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     const error = new Error(`http-${response.status}`)
@@ -211,7 +223,7 @@ async function kimiCodingQuota(ctx, prefs) {
   if (mode === 'api') return { state: 'no-key' }
   let quotaError = null
   try {
-    const body = await requestJson(KIMI_USAGES, { authorization: `Bearer ${coding.value}` })
+    const body = await requestJson(KIMI_USAGES, { authorization: `Bearer ${coding.value}`, 'user-agent': KIMI_UA })
     const windows = parseKimiQuota(body)
     if (windows.length > 0) return { state: 'ok', entry: { id: 'moonshot', name: 'Kimi Coding', kind: 'subscription', mode: 'subscription', currency: 'CNY', plans: windows } }
     quotaError = { kind: 'parse' }
@@ -263,6 +275,94 @@ async function qwen(ctx) {
   return { id: 'qwen', kind: 'api', currency, balance: { amount: null, status: 'unsupported', currency, updatedAt: Date.now() } }
 }
 
+/** 区内只有「换个域名可能成功」的失败才换备域；鉴权 / 限流 / 业务错误不在此列。 */
+function isFallbackError(error) {
+  if (error?.status === undefined) return true
+  return error.status === 404 || error.status === 405 || error.status >= 500
+}
+
+/** 解析 refs 中所有可用的 Key（refs 顺序）；region 提示同时用于探测顺序与「哪个区用哪把 Key」。 */
+async function resolveCredentialSet(ctx, source) {
+  const hits = []
+  for (const ref of source.credential?.refs ?? []) {
+    const hit = await resolveKey(ctx, [ref])
+    if (hit !== undefined) hits.push({ ...hit, region: source.quota.hint?.[ref] })
+  }
+  return hits
+}
+
+const REGION_PINS = new Map()
+export function resetRegionPins() { REGION_PINS.clear() }
+
+/** 区域 → 凭据：手动（该区有 Key 才生效）→ pin → 有 Key 的区域 → 其余。 */
+function regionCandidates(source, prefs, hits) {
+  const ids = Object.keys(source.quota.regions ?? {})
+  if (ids.length === 0) return [{ region: null, hit: hits[0] }]
+  const byRegion = new Map()
+  for (const hit of hits) {
+    if (hit.region !== undefined && !byRegion.has(hit.region)) byRegion.set(hit.region, hit)
+  }
+  const manual = prefs?.providerRegion?.[source.id]
+  if (manual !== undefined && byRegion.has(manual)) return [{ region: manual, hit: byRegion.get(manual) }]
+  const pinned = REGION_PINS.get(`${source.id}:${hits[0].name}`)
+  const first = [pinned, hits[0].region, ...ids].find((id) => id !== undefined && byRegion.has(id)) ?? ids[0]
+  return [first, ...ids.filter((id) => id !== first)].map((region) => ({ region, hit: byRegion.get(region) ?? hits[0] }))
+}
+
+function keyKindOf(source, key) {
+  for (const [prefix, kind] of source.quota.keyKinds ?? []) {
+    if (key.startsWith(prefix)) return kind
+  }
+  return null
+}
+
+/** 一个区域的请求：主域失败按回退矩阵换同区备域，不跨区。 */
+async function fetchRegion(urls, query, key, timeoutMs) {
+  let lastError
+  for (const [index, url] of urls.entries()) {
+    try {
+      return await requestJson(withQuery(url, query), { authorization: `Bearer ${key}` }, timeoutMs)
+    } catch (error) {
+      lastError = error
+      if (index === urls.length - 1 || isFallbackError(error) !== true) throw error
+    }
+  }
+  throw lastError ?? new Error('no-endpoint')
+}
+
+/** sk-api-：查余额而不是套餐；区域探测与订阅一致，命中即 pin。 */
+async function readPaygoBalance(ctx, prefs, source, hits) {
+  const order = regionCandidates(source, prefs, hits).filter((item) => item.region !== null)
+  const regionIds = [...new Set(hits.map((item) => item.region).filter(Boolean))]
+  const base = {
+    id: source.id, name: providerLabel(source.id), kind: 'api', mode: 'api',
+    ...(regionIds.length > 0 ? { regions: regionIds } : {}),
+  }
+  let lastError = null
+  for (const { region, hit } of order) {
+    const cfg = source.quota.regions[region]
+    try {
+      const body = await requestJson(cfg.balanceUrl, { authorization: `Bearer ${hit.value}` })
+      const parsed = source.quota.paygo.parse(body)
+      if (parsed.balance.status === 'ok') {
+        REGION_PINS.set(`${source.id}:${hits[0].name}`, region)
+        return { ...base, currency: cfg.currency, region, windows: [], balance: { ...parsed.balance, currency: cfg.currency } }
+      }
+      lastError = parsed.balance._error ?? { kind: 'parse' }
+    } catch (error) {
+      lastError = errorDetail(error)
+    }
+  }
+  const currency = order[0] === undefined ? source.currency : source.quota.regions[order[0].region].currency
+  return {
+    ...base,
+    currency,
+    windows: [],
+    balance: { amount: null, status: 'error', currency, updatedAt: Date.now(), ...(lastError === null ? {} : { _error: lastError }) },
+    _quotaError: { kind: 'paygo' },
+  }
+}
+
 const LEGACY_READERS = { deepseek, glm, kimi, openrouter, qwen }
 const WINDOW_KEYS = new Set(['5h', 'week', 'month'])
 
@@ -311,19 +411,79 @@ async function readSourceUsage(source, hit) {
 }
 
 async function readDeclarativeSource(ctx, prefs, source, previous) {
-  const hit = await resolveCredential(ctx, source.credential)
-  if (hit === undefined) return null
+  const hits = await resolveCredentialSet(ctx, source)
+  if (hits.length === 0) return null
+  const hit = hits[0]
   const subscription = source.kind === 'subscription'
+  const manual = prefs?.providerRegion?.[source.id]
+  const manualMiss = manual !== undefined && !hits.some((item) => item.region === manual)
+  const regionIds = [...new Set(hits.map((item) => item.region).filter(Boolean))]
   // mode 必须由 kind 派生：声明式订阅源才是订阅；写成常量会把 api 源固化成订阅（cost=0）
-  const base = { id: source.id, name: providerLabel(source.id), kind: source.kind, mode: subscription ? 'subscription' : 'api', currency: source.currency }
+  const base = {
+    id: source.id,
+    name: providerLabel(source.id),
+    kind: source.kind,
+    mode: subscription ? 'subscription' : 'api',
+    currency: source.currency,
+    ...(regionIds.length > 0 ? { regions: regionIds } : {}),
+    ...(manualMiss ? { manualMiss: true } : {}),
+  }
+  // 按量 Key：不查套餐，改查余额（regionCandidates 复用）
+  if (keyKindOf(source, hit.value) === 'paygo') return readPaygoBalance(ctx, prefs, source, hits)
   const query = await sourceQuery(ctx, source)
+  const order = regionCandidates(source, prefs, hits)
   let body
+  let parsedBody = null
+  let chosen = null
+  let auth = null
+  let lastError = null
   try {
-    try {
-      body = await requestJson(withQuery(source.quota.url, query), { authorization: `Bearer ${hit.value}` })
-    } catch (error) {
-      if (source.quota.fallbackUrl === undefined || (error.status !== 404 && error.status !== 405)) throw error
-      body = await requestJson(withQuery(source.quota.fallbackUrl, query), { authorization: `Bearer ${hit.value}` })
+    for (const { region: regionId, hit: cred } of order) {
+      const urls = (regionId === null
+        ? [source.quota.url, source.quota.fallbackUrl]
+        : source.quota.regions[regionId].urls).filter((url) => typeof url === 'string')
+      try {
+        const candidate = await fetchRegion(urls, query, cred.value, source.quota.probeTimeoutMs)
+        const parsed = source.quota.parse(candidate)
+        if (parsed?.businessError !== undefined) {
+          auth = { ...parsed.businessError, region: regionId }
+          // 鉴权失败是「这把 Key 不属于该区」的唯一可靠信号，继续探下一区
+          if (parsed.businessError.kind === 'auth' && regionId !== null) continue
+          break
+        }
+        body = candidate
+        parsedBody = parsed
+        chosen = regionId
+        break
+      } catch (error) {
+        // 只有多区域源才把 401/403 当作「Key 不属于该区」；单区域源交给失败收尾
+        if (regionId !== null && (error.status === 401 || error.status === 403)) {
+          auth = { kind: 'auth', status: error.status, region: regionId }
+          continue
+        }
+        // 网络 / 5xx / 429 / 单区域鉴权失败都不是区域证据，停止探测
+        lastError = error
+        break
+      }
+    }
+    if (body === undefined) {
+      if (auth?.kind === 'auth') REGION_PINS.delete(`${source.id}:${hits[0].name}`)
+      if (subscription && lastError === null && auth !== null) {
+        const cfg = source.quota.regions?.[auth.region]
+        const manualHit = prefs?.providerRegion?.[source.id] === auth.region
+        return {
+          ...base,
+          windows: [],
+          ...(cfg === undefined ? {} : { currency: cfg.currency }),
+          _quotaError: { ...auth, tried: order.length, manual: manualHit },
+        }
+      }
+      throw lastError ?? Object.assign(new Error('auth'), { status: 401 })
+    }
+    if (chosen !== null) {
+      REGION_PINS.set(`${source.id}:${hits[0].name}`, chosen)
+      base.currency = source.quota.regions[chosen].currency
+      base.region = chosen
     }
   } catch (error) {
     const detail = errorDetail(error)
@@ -335,11 +495,13 @@ async function readDeclarativeSource(ctx, prefs, source, previous) {
     return {
       ...base,
       windows: [],
-      ...(subscription ? {} : { balance: { amount: null, status, currency: source.currency, updatedAt: Date.now() } }),
+      ...(subscription ? {} : { balance: { amount: null, status, currency: base.currency, updatedAt: Date.now() } }),
       _quotaError: detail,
     }
   }
-  const parsed = source.quota.parse(body)
+  const parsed = parsedBody ?? source.quota.parse(body)
+  if (parsed?.businessError !== undefined) return { ...base, windows: [], _quotaError: parsed.businessError }
+  if (parsed?.unlimited === true) return { ...base, windows: [], _quotaError: { kind: 'unlimited' } }
   const windows = normalizeWindows(Array.isArray(parsed) ? parsed : parsed?.windows)
   const balance = Array.isArray(parsed) ? undefined : parsed?.balance
   const usage = await readSourceUsage(source, hit)
@@ -431,6 +593,9 @@ export function toSnapshot(entry) {
     rateLimited: entry._rateLimited === true,
     stale: entry._stale === true,
     mode: entry.mode === 'subscription' || entry.mode === 'api' ? entry.mode : 'unknown',
+    ...(entry.region === undefined ? {} : { region: entry.region }),
+    ...(entry.regions === undefined ? {} : { regions: entry.regions }),
+    ...(entry.manualMiss === true ? { manualMiss: true } : {}),
     windows: Array.isArray(entry.windows) ? entry.windows : Array.isArray(entry.plans) ? entry.plans : [],
     error,
     quotaError,
@@ -568,6 +733,20 @@ export function logAdapterEvents(log, providers) {
       if (item.channel !== undefined) info('adapter.ollama', 'usage', { range: item.channel.range, usageUsd: item.channel.usageUsd })
       else if (item.channelError !== undefined) info('adapter.ollama', 'usage.fail', errorMeta(item.channelError))
     }
+    if (item.id === 'minimax') {
+      const windows = (item.windows ?? []).length
+      const meta = { ...(item.region === undefined ? {} : { region: item.region }) }
+      if (item.manualMiss === true) info('adapter.minimax', 'quota.manual-miss', { manual: true })
+      if (item.quotaError?.kind === 'paygo') info('adapter.minimax', 'quota.paygo', { prefix: 'sk-api-' })
+      else if (windows > 0) info('adapter.minimax', 'quota.ok', { ...meta, windows })
+      else if (item.quotaError?.kind === 'unlimited') info('adapter.minimax', 'quota.unlimited', meta)
+      else if (item.quotaError?.kind === 'auth') info('adapter.minimax', 'quota.auth', { ...meta, tried: item.quotaError.tried ?? 1, statusCode: item.quotaError.statusCode, manual: item.quotaError.manual === true })
+      else if (item.quotaError?.kind === 'parse') info('adapter.minimax', 'quota.parse', meta)
+      else info('adapter.minimax', 'quota.fail', { ...meta, ...errorMeta(item.quotaError) })
+      const balance = item.balance
+      if (balance?.status === 'ok') info('adapter.minimax', 'balance.ok', { ...meta, amount: balance.amount, currency: balance.currency })
+      else if (item.quotaError?.kind === 'paygo') info('adapter.minimax', 'balance.fail', { ...meta, ...errorMeta(item.error ?? balance?._error) })
+    }
   }
 }
 
@@ -579,6 +758,7 @@ const FAILURE_MODULES = {
   qwen: 'adapter.qwen',
   'opencode-go': 'adapter.opencode',
   'command-code': 'adapter.commandcode',
+  minimax: 'adapter.minimax',
 }
 
 /**

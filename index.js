@@ -7,9 +7,9 @@ import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { buildSummary, buildUsage, emptyState, localMonthKey, num, repriceState, repriceUnpriced, resolveProviderKind, stampProviderKinds } from './src/core.js'
 import { ingest, backfill } from './src/collect.js'
-import { REFRESH_OPTIONS, createFlusher, dataDir, loadPrefs, loadState, logsDir, normalizeCurrencyMap, normalizeOverrides, recoverState, resolveHome, saveJson, saveMonths } from './src/store.js'
+import { REFRESH_OPTIONS, createFlusher, dataDir, loadPrefs, loadState, logsDir, normalizeCurrencyMap, normalizeOverrides, normalizeRegionMap, recoverState, resolveHome, saveJson, saveMonths } from './src/store.js'
 import { buildExport, mergeImportDays, validateBundle } from './src/backup.js'
-import { logAdapterEvents, logAdapterFailures, missSignature, readProviders, readSubscriptions } from './src/adapters.js'
+import { logAdapterEvents, logAdapterFailures, missSignature, readProviders, readSubscriptions, resetRegionPins } from './src/adapters.js'
 import { PROVIDER_SOURCES } from './src/quota-sources.js'
 import { catalogInfo, configurePricing, loadCommunityPricing, loadRouterPricing } from './src/pricing.js'
 import { providerCurrency } from './src/providers.js'
@@ -170,6 +170,7 @@ function normalizePrefs(input, base) {
     showBalance: base.showBalance,
     priceOverrides: normalizeOverrides(base.priceOverrides),
     providerCurrency: normalizeCurrencyMap(base.providerCurrency),
+    providerRegion: normalizeRegionMap(base.providerRegion),
   }
   if (input?.budgets !== undefined) {
     if (input.budgets === null || typeof input.budgets !== 'object') throw new Error('invalid-budgets')
@@ -201,6 +202,9 @@ function normalizePrefs(input, base) {
   prefs.providerCurrency = input?.providerCurrency !== undefined
     ? normalizeCurrencyMap(input.providerCurrency)
     : normalizeCurrencyMap(base.providerCurrency)
+  prefs.providerRegion = input?.providerRegion !== undefined
+    ? normalizeRegionMap(input.providerRegion)
+    : normalizeRegionMap(base.providerRegion)
   return prefs
 }
 
@@ -722,15 +726,19 @@ export function apply(ctx) {
           }
           if (url.pathname === `${ROUTE_PREFIX}/prefs` && req.method === 'PUT') {
             const body = JSON.parse((await readBody(req)) || '{}')
+            const previousRegion = prefs.providerRegion
             prefs = normalizePrefs(body, prefs)
             await saveJson(dir, 'prefs.json', prefs)
             clearProviderCache()
+            // 只有区域设置真正变化才清 pin；改预算不应触发重探测
+            if (JSON.stringify(previousRegion) !== JSON.stringify(prefs.providerRegion)) resetRegionPins()
             applyPricingConfig()
             logger.info('boot', 'prefs.saved', {
               budgets: Object.keys(prefs.budgets).length,
               modes: Object.keys(prefs.billingModes).length,
               overrides: Object.keys(prefs.priceOverrides).length,
               currencies: Object.keys(prefs.providerCurrency).length,
+              regions: Object.keys(prefs.providerRegion).length,
             })
             json(res, 200, { ok: true, data: prefs })
             return
