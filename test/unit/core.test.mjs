@@ -66,6 +66,29 @@ test('费用占比不超过 100%', () => {
   assert.ok(row.share <= 1, `share=${row.share}`)
 })
 
+test('切区后按币种分视图：预算与明细只统计当前币种的行（Issue #3 方案 B）', () => {
+  const now = Date.UTC(2026, 11, 5, 2, 0, 0)
+  const dayKey = localDayKey(now)
+  const build = (currency) => {
+    const state = emptyState()
+    state.days[dayKey] = { providers: { qwen: { models: {
+      'model-cny': { input: 1_000, output: 0, requests: 1, cost: 2, priced: true, currency: 'CNY' },
+      'model-usd': { input: 1_000, output: 0, requests: 1, cost: 0.3, priced: true, currency: 'USD' },
+    } } } }
+    return buildSummary(state, { budgets: { qwen: { amount: 5, currency } } }, now, [{ id: 'qwen', kind: 'api', currency }])
+  }
+  const usdSummary = build('USD')
+  const usd = usdSummary.providers.find((item) => item.id === 'qwen')
+  assert.equal(usd.usage.monthCost, 0.3)
+  assert.equal(usd.budget.used, 0.3)
+  assert.equal(usd.budget.remaining, 4.7)
+  assert.equal(usd.usage.requests, 1)
+  assert.deepEqual(usdSummary.breakdown.models.filter((row) => row.providerId === 'qwen').map((row) => row.modelId), ['model-usd'])
+  const cnySummary = build('CNY')
+  const cny = cnySummary.providers.find((item) => item.id === 'qwen')
+  assert.equal(cny.usage.monthCost, 2)
+  assert.deepEqual(cnySummary.breakdown.models.filter((row) => row.providerId === 'qwen').map((row) => row.modelId), ['model-cny'])
+})
 test('模型展示名映射到宿主标签', () => {
   const state = emptyState()
   const now = new Date(2026, 9, 31, 12, 0, 0).getTime()

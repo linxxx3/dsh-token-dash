@@ -80,6 +80,7 @@ npm run preview page-p3            # IDE 打开 .tmp/preview/page-p3.html
 | `page-p1.html` | §3 P1 Pill | final | 8 种形态（normal/warn/over/未设置/无余额/2窗/3窗/临界） |
 | `page-p2.html` | §4 P2 浮层 | final | 按量（四列主区）/ 订阅（窗口行 + 剩余·倒计时）两种形态 |
 | `page-p3.html` | §5 P3 整页 | final | 两表 + 两格卡 + 8 列明细 + 设置胶囊 |
+| `p3-region-capsule.html` | §5.3 / §5.4 卡头与区域胶囊（v3.25） | final | 现状对照 + 中国 / 海外两态（订阅、按量、单区置灰）+ 汇总与明细口径 |
 | `readme-p1.html` | §3 P1 Pill | final | README 用 2 态（API / 订阅三窗） |
 | `readme-p2.html` | §4 P2 浮层 | final | README 用 2 态（API / 订阅三窗） |
 

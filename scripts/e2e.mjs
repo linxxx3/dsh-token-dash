@@ -717,32 +717,39 @@ try {
   assert.match(await board.getByTestId('token-dash-quota-cell-opencode-go-month').innerText(), /58\.0%|58%/)
   assert.match(await board.getByTestId('token-dash-quota-rel-opencode-go-month').innerText(), /天后|小时后|分钟后/)
   assert.match(await board.getByTestId('token-dash-quota-abs-opencode-go-month').innerText(), /\d{2}-\d{2} \d{2}:\d{2}/)
-  // MiniMax：两窗口 + 区域徽标；单/无区域能力的卡不出现徽标
+  // MiniMax：两窗口 + 区域胶囊（v3.25）；无区域能力的卡不出现胶囊
   assert.match(await board.getByTestId('token-dash-quota-cell-minimax-5h').innerText(), /58\.0%|58%/)
   assert.match(await board.getByTestId('token-dash-quota-cell-minimax-week').innerText(), /18\.0%|18%/)
-  assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /自动 · 国内/)
-  assert.equal(await board.getByTestId('token-dash-region-zhipu').count(), 0, 'cards without regions must not show the region chip')
+  assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /中国[\s\S]*海外/)
+  assert.equal(await board.getByTestId('token-dash-region-minimax-cn').getAttribute('aria-pressed'), 'true')
+  assert.equal(await board.getByTestId('token-dash-region-minimax-global').getAttribute('aria-pressed'), 'false')
+  assert.equal(await board.getByTestId('token-dash-region-zhipu').count(), 0, 'cards without regions must not show the region capsule')
   assert.match(await board.getByTestId('token-dash-quota-row-minimax-legacy').innerText(), /不限量/)
-  // 点一次徽标 → 手动国内，回写 prefs
-  await board.getByTestId('token-dash-region-minimax').click()
-  await page.waitForTimeout(200)
-  assert.match(await board.getByTestId('token-dash-region-minimax').innerText(), /手动 · 国内/)
+  // 点「海外」段 → 写 prefs；再点回「中国」段
+  await board.getByTestId('token-dash-region-minimax-global').click()
+  await page.waitForTimeout(250)
+  assert.equal(await board.getByTestId('token-dash-region-minimax-global').getAttribute('aria-pressed'), 'true')
+  const regionPrefsGlobal = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
+  assert.deepEqual(regionPrefsGlobal.providerRegion, { minimax: 'global' })
+  await board.getByTestId('token-dash-region-minimax-cn').click()
+  await page.waitForTimeout(250)
   const regionPrefs = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
   assert.deepEqual(regionPrefs.providerRegion, { minimax: 'cn' })
-  // 按量卡同样有徽标：Qwen（有 regions）可切三态，DeepSeek（无 regions）不渲染
-  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /自动 · 国际/)
-  assert.equal(await board.getByTestId('token-dash-region-deepseek-official').count(), 0, 'API cards without regions must not show the region chip')
-  await board.getByTestId('token-dash-region-qwen').click()
-  await page.waitForTimeout(200)
-  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /手动 · 国内/)
-  await board.getByTestId('token-dash-region-qwen').click()
-  await page.waitForTimeout(200)
-  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /手动 · 国际/)
-  await board.getByTestId('token-dash-region-qwen').click()
-  await page.waitForTimeout(200)
-  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /自动 · 国际/)
+  // 按量卡同样有胶囊：Qwen（有 regions）可切，DeepSeek（无 regions）不渲染
+  assert.match(await board.getByTestId('token-dash-region-qwen').innerText(), /中国[\s\S]*海外/)
+  assert.equal(await board.getByTestId('token-dash-region-qwen-global').getAttribute('aria-pressed'), 'true')
+  assert.equal(await board.getByTestId('token-dash-region-deepseek-official').count(), 0, 'API cards without regions must not show the region capsule')
+  await board.getByTestId('token-dash-region-qwen-cn').click()
+  await page.waitForTimeout(250)
+  assert.equal(await board.getByTestId('token-dash-region-qwen-cn').getAttribute('aria-pressed'), 'true')
+  await board.getByTestId('token-dash-region-qwen-global').click()
+  await page.waitForTimeout(250)
+  assert.equal(await board.getByTestId('token-dash-region-qwen-global').getAttribute('aria-pressed'), 'true')
   const regionPrefs2 = (await (await fetch(`${base}/token-dash/api/prefs`)).json()).data
-  assert.deepEqual(regionPrefs2.providerRegion, { minimax: 'cn' })
+  assert.deepEqual(regionPrefs2.providerRegion, { minimax: 'cn', qwen: 'global' })
+  // Issue #2：卡头不再重复「[ 订阅 ]」/「[ API 用量 ]」
+  assert.equal((await board.getByTestId('token-dash-quota-row-zhipu').innerText()).includes('[ 订阅 ]'), false, 'subscription card head must not repeat [ 订阅 ]')
+  assert.equal((await board.getByTestId('token-dash-budget-row-qwen').innerText()).includes('[ API 用量 ]'), false, 'API card head must not repeat [ API 用量 ]')
   // 费用列统一 ≈：订阅行与 api 行同一形态，且不再出现「预估」（订阅估算 Issue #2）
   for (const [id, expectText] of [
     ['token-dash-detail-row-zhipu-glm-5.3', '≈¥3.42'],

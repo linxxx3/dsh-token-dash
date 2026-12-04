@@ -75,6 +75,7 @@ window.__ModuleLoader__.load({
       '社区': 'Community', '内置兜底': 'Built-in fallback',
       '查询失败': 'Query failed', '套餐查询失败': 'Quota query failed',
       '不限量': 'Unlimited', '自动': 'Auto', '手动': 'Manual', '国内': 'China', '国际': 'Global',
+      '中国': 'China', '海外': 'Global', '切换区域：中国 / 海外': 'Switch region: China / global',
       '切换区域：自动 / 国内 / 国际': 'Switch region: auto / China / global',
       '数据加载中': 'Loading data',
   '含估算': 'incl. estimates',
@@ -641,8 +642,28 @@ window.__ModuleLoader__.load({
       },
       apiCardHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 },
       apiCardName: { fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-      apiChip: { color: T.muted, fontSize: 11, whiteSpace: 'nowrap' },
-      regionChip: { color: T.muted, fontSize: 11, whiteSpace: 'nowrap', background: 'transparent', border: `1px solid ${T.border}`, borderRadius: 6, height: 22, padding: '0 6px', cursor: 'pointer', fontFamily: 'inherit' },
+      // 区域胶囊（v3.25 / Issue #1）：两段单选，选中段实心 accent；单区另一段置灰
+      regionCapsule: {
+        display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: 2,
+        boxSizing: 'border-box', borderRadius: 999, flex: '0 0 auto',
+        border: `1px solid color-mix(in srgb, ${T.accent} 32%, transparent)`,
+        background: `color-mix(in srgb, ${T.accent} 10%, transparent)`,
+      },
+      regionSegment: {
+        height: 18, padding: '0 10px', boxSizing: 'border-box', borderRadius: 999, border: 0,
+        background: 'transparent', color: T.muted, font: 'inherit', fontSize: 11, fontWeight: 600,
+        lineHeight: '18px', cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      regionSegmentActive: {
+        height: 18, padding: '0 10px', boxSizing: 'border-box', borderRadius: 999, border: 0,
+        background: T.accent, color: '#0f1115', font: 'inherit', fontSize: 11, fontWeight: 600,
+        lineHeight: '18px', cursor: 'default', whiteSpace: 'nowrap',
+      },
+      regionSegmentDisabled: {
+        height: 18, padding: '0 10px', boxSizing: 'border-box', borderRadius: 999, border: 0,
+        background: 'transparent', color: T.weak, font: 'inherit', fontSize: 11, fontWeight: 600,
+        lineHeight: '18px', cursor: 'default', whiteSpace: 'nowrap',
+      },
       apiGaugeWrap: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 },
       budgetLabel: { color: T.muted, fontSize: 11 },
       budgetInputWrap: {
@@ -2388,9 +2409,7 @@ window.__ModuleLoader__.load({
           },
             h('div', { style: styles.apiCardHead },
               h('span', { style: styles.apiCardName, title: provider.name }, provider.name),
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
-                h(RegionChip, { provider, prefs, onSave }),
-                h('span', { style: styles.apiChip }, `[ ${tr('API 用量')} ]`))),
+              h(RegionChip, { provider, prefs, onSave })),
             h('div', { style: styles.apiGaugeWrap },
               h(QuotaGauge, {
                 label: tr('已用'), percent,
@@ -2489,28 +2508,34 @@ window.__ModuleLoader__.load({
       })
     }
 
-    const REGION_TEXT = { cn: '国内', global: '国际' }
-    /** P3 订阅卡区域徽标：无区域能力不渲染；双 Key 可切，单 Key 只读。 */
+    const REGION_TEXT = { cn: '中国', global: '海外' }
+    const REGION_KEYS = ['cn', 'global']
+    /** P3 卡头区域胶囊（v3.25 / Issue #1）：两段单选；无区域能力不渲染，单区另一段置灰。 */
     function RegionChip({ provider, prefs, onSave }) {
       const regions = Array.isArray(provider.regions) ? provider.regions : []
       if (regions.length === 0) return null
-      const override = prefs?.providerRegion?.[provider.id]
-      const shown = override ?? provider.region
-      const label = shown === undefined ? tr('自动') : `${override === undefined ? tr('自动') : tr('手动')} · ${tr(REGION_TEXT[shown] ?? shown)}`
-      if (regions.length < 2) return h('span', { style: styles.regionChip }, label)
-      const next = override === undefined ? 'cn' : override === 'cn' ? 'global' : undefined
-      return h('button', {
-        type: 'button',
+      const current = prefs?.providerRegion?.[provider.id] ?? provider.region ?? regions[0]
+      const pick = (key) => {
+        if (key === current || !regions.includes(key)) return
+        void onSave({ providerRegion: { ...(prefs?.providerRegion ?? {}), [provider.id]: key } })
+      }
+      return h('span', {
         'data-testid': `token-dash-region-${provider.id}`,
-        title: tr('切换区域：自动 / 国内 / 国际'),
-        style: styles.regionChip,
-        onClick: () => {
-          const map = { ...(prefs?.providerRegion ?? {}) }
-          if (next === undefined) delete map[provider.id]
-          else map[provider.id] = next
-          void onSave({ providerRegion: map })
-        },
-      }, label)
+        title: tr('切换区域：中国 / 海外'),
+        style: styles.regionCapsule,
+      }, ...REGION_KEYS.map((key) => {
+        const active = key === current
+        const disabled = !regions.includes(key)
+        return h('button', {
+          key,
+          type: 'button',
+          'data-testid': `token-dash-region-${provider.id}-${key}`,
+          'aria-pressed': active ? 'true' : 'false',
+          disabled,
+          style: active ? styles.regionSegmentActive : disabled ? styles.regionSegmentDisabled : styles.regionSegment,
+          onClick: () => pick(key),
+        }, tr(REGION_TEXT[key]))
+      }))
     }
 
     /** P3 订阅卡：每 provider 一张，窗口按实际数量一排等分。 */
@@ -2523,9 +2548,7 @@ window.__ModuleLoader__.load({
           },
             h('div', { style: styles.apiCardHead },
               h('span', { style: styles.apiCardName, title: provider.name }, provider.name),
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
-                h(RegionChip, { provider, prefs, onSave }),
-                h('span', { style: styles.apiChip }, `[ ${tr('订阅')} ]`))),
+              h(RegionChip, { provider, prefs, onSave })),
             windows.length === 0
               ? h('div', { style: styles.empty }, subscriptionEmptyText(provider))
               : h('div', {

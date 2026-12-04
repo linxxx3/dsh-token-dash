@@ -51,15 +51,15 @@
 
 ## 支持的订阅与 API Key
 
-9 家里 5 家能读订阅窗口（GLM / Kimi / OpenCode Go / Command Code / MiniMax），4 家读余额或只统计用量（DeepSeek / OpenRouter / Qwen / Ollama）；GLM / Kimi 的 Key 探测不到订阅窗口时，按 API 用量记账。GLM / Kimi / Qwen / MiniMax 支持国内 / 国际站切换，按月计费口径随之取对应币种。任意其它 provider 仍可记账，但没有余额卡。
+9 家里 5 家能读订阅窗口（GLM / Kimi / OpenCode Go / Command Code / MiniMax），4 家读余额或只统计用量（DeepSeek / OpenRouter / Qwen / Ollama）；GLM / Kimi 的 Key 探测不到订阅窗口时，按 API 用量记账。GLM / Kimi / Qwen / MiniMax 支持中国 / 海外区切换；切换后卡片金额、明细与四格合计只统计该区币种的账，切回即恢复。任意其它 provider 仍可记账，但没有余额卡。
 
 | 供应商 | 需要的 Key / 凭据 | 你能看到 |
 |---|---|---|
 | DeepSeek | DS 账号钱包 / `DEEPSEEK_API_KEY` | API：余额、本月已花、预算 |
-| Zhipu GLM Coding | `ZAI_CODING_CN_API_KEY`（国内）/ `ZAI_API_KEY`（国际）/ `ZHIPU_API_KEY` / `GLM_API_KEY` | 订阅：5h + 周窗口；卡顶徽标切国内 / 国际站 |
-| Kimi Coding | `KIMI_API_KEY` / `KIMI_CODING_API_KEY`；可选 `MOONSHOT_API_KEY` | 订阅：5h + 周/月窗口；可回落余额；卡顶徽标切国内 / 国际站 |
+| Zhipu GLM Coding | `ZAI_CODING_CN_API_KEY`（中国）/ `ZAI_API_KEY`（海外）/ `ZHIPU_API_KEY` / `GLM_API_KEY` | 订阅：5h + 周窗口；卡顶胶囊切中国 / 海外 |
+| Kimi Coding | `KIMI_API_KEY` / `KIMI_CODING_API_KEY`；可选 `MOONSHOT_API_KEY` | 订阅：5h + 周/月窗口；可回落余额；卡顶胶囊切中国 / 海外 |
 | OpenRouter | `OPENROUTER_API_KEY` | API：Credits（USD） |
-| Qwen | `DASHSCOPE_API_KEY`（CNY）/ `DASHSCOPE_INTL_API_KEY`（USD）/ `QWEN_API_KEY` | API：仅本地用量；余额不支持；卡顶徽标切国内 / 国际站 |
+| Qwen | `DASHSCOPE_API_KEY`（CNY）/ `DASHSCOPE_INTL_API_KEY`（USD）/ `QWEN_API_KEY` | API：仅本地用量；余额不支持；卡顶胶囊切中国 / 海外 |
 | OpenCode Go | `OPENCODE_API_KEY` / `OPENCODE_GO_API_KEY` | 订阅：5h / 周 / 月窗口（USD） |
 | Command Code | `COMMAND_CODE_API_KEY` + `COMMAND_CODE_ORG_ID` | 订阅：5h + 周窗口、Credits（CNY） |
 | Ollama Cloud | `OLLAMA_API_KEY` | API：套餐剩余 + 购买余额（USD）、30 天渠道用量 |
@@ -68,7 +68,7 @@
 
 - 在 DSH 凭据设置里按上表名称保存 Key；插件只读宿主 `credentials`，不读环境变量或登录文件，保存后自动探测，订阅类可在看板底部重新检测。
 - Ollama 用「自定义 OpenAI 兼容供应商」接入，route id 必须填 `ollama`；OpenCode Go 配好 LLM 路由即可复用 `OPENCODE_API_KEY`。
-- 区域（国内 / 国际站）按「卡顶徽标 → 自动 / 国内 / 国际」选择，写在本地设置里、重启保持：GLM / Kimi / Qwen 由 Key 名给出默认区（`ZAI_CODING_CN_API_KEY` → 国内、`ZAI_API_KEY` → 国际、`DASHSCOPE_INTL_API_KEY` → 国际），切错只会币种不对或查询失败，再点一次即可切回；MiniMax 例外，只填 Key 就自动识别，两个 Key 都配置时同样可用徽标切换。
+- 区域（中国 / 海外）用卡顶右上角的两段胶囊切换，写在本地设置里、重启保持：GLM / Kimi / Qwen 由 Key 名给出默认区（`ZAI_CODING_CN_API_KEY` → 中国、`ZAI_API_KEY` → 海外、`DASHSCOPE_INTL_API_KEY` → 海外），点另一段即可切换、切错只是币种不对或查询失败；MiniMax 例外，只填 Key 就自动识别，单 Key 时另一段置灰。
 - 订阅模型只计 Tokens、不计费用；计费形态按 Key 固定，余额查询失败不会清零当天记账。
 - **不覆盖**：不读 Cookie、控制台、宿主配置或本机登录态。
 

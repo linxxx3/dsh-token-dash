@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>P3 区域胶囊与卡头（v3.25）</title>
+<style>
+  :root {
+    --bg: #1c1c1e; --card-bg: #242426; --border: rgba(235,235,235,.18);
+    --text: #eeeeee; --muted: rgba(235,235,235,.68); --weak: rgba(235,235,235,.45);
+    --accent: #6ea8ff; --ok: #86c79a; --warn: #d8a03a; --over: #e05a5a;
+    --track: rgba(235,235,235,.22);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .page { width: 100%; max-width: 960px; margin: 0 auto; }
+  section { margin-bottom: 26px; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); }
+  h2 .tag { font-size: 11px; font-weight: 400; color: var(--weak); margin-left: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .cell { flex: 1 1 220px; max-width: 260px; display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 11px; color: var(--weak); text-align: center; line-height: 15px; }
+  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .right { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  /* 区域胶囊：两段单选，选中段实心 accent */
+  .regions { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 2px;
+    border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .regions .seg { height: 18px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+    color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; line-height: 18px; cursor: pointer; }
+  .regions .seg[aria-pressed="true"] { background: var(--accent); color: #0f1115; }
+  .regions .seg:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+  .regions.single .seg { cursor: default; }
+  .regions.single .seg:not([aria-pressed="true"]) { color: var(--weak); }
+  .windows { display: grid; gap: 12px; margin-top: 10px; }
+  .gauge { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .ring { position: relative; width: 40px; height: 40px; }
+  .ring svg { display: block; width: 100%; height: 100%; }
+  .ring-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: var(--muted); }
+  .pct { font-size: 12px; font-weight: 600; line-height: 16px; margin-top: 2px; }
+  .pct.normal { color: var(--ok); } .pct.critical { color: var(--over); }
+  .line { font-size: 11px; color: var(--muted); line-height: 16px; white-space: nowrap; }
+  .caption { margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .caption .money { color: var(--text); font-weight: 600; }
+  .api-body { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 10px 0; }
+  .budget { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .budget .k { font-size: 11px; color: var(--muted); }
+  .budget-input { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 6px; background: rgba(255,255,255,.03); }
+  .budget-input .cur { font-size: 12px; color: var(--weak); }
+  .budget-input .val { font-size: 13px; min-width: 72px; text-align: right; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; line-height: 18px; }
+  .kv .k { color: var(--muted); }
+  .summary { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1.2fr; gap: 12px;
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--card-bg); }
+  .summary .k { font-size: 11px; color: var(--muted); }
+  .summary .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .summary .sub { font-size: 11px; color: var(--weak); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+  th { text-align: left; font-weight: 400; color: var(--weak); padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 8px; border-bottom: 1px solid rgba(235,235,235,.08); }
+  td.num, th.num { text-align: right; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .view h3 { font-size: 11px; font-weight: 600; color: var(--weak); margin: 0 0 6px; }
+  .view .summary { grid-template-columns: 1fr 1fr; }
+  ul.notes { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 20px; }
+  ul.notes b { color: var(--text); font-weight: 600; }
+  .now { opacity: .92; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <section class="now">
+    <h2>对照：现状（2.6.0-local.4）<span class="tag">三态灰字；卡头还有 [ 订阅 ] / [ API 用量 ]；金额仍是 CNY</span></h2>
+    <div class="row" id="now"></div>
+  </section>
+
+  <section>
+    <h2>一、订阅卡 · 中国站<span class="tag">胶囊「中国 | 海外」，中国段实心高亮；金额 ¥</span></h2>
+    <div class="row" id="sub-cn"></div>
+  </section>
+
+  <section>
+    <h2>二、订阅卡 · 海外<span class="tag">点「海外」段即切换；币种变 USD；z.ai 无价目 → 不出「本月估算」</span></h2>
+    <div class="row" id="sub-global"></div>
+  </section>
+
+  <section>
+    <h2>三、按量卡 · 中国 / 海外<span class="tag">同一个胶囊；预算前缀、计划余额、本月已花跟着币种</span></h2>
+    <div class="row" id="api"></div>
+  </section>
+
+  <section>
+    <h2>四、切区后看到的是「该币种的账」<span class="tag">预算 / 明细 / 汇总 / Tokens 都只统计当前币种的行；切回即恢复</span></h2>
+    <div class="views">
+      <div class="view">
+        <h3>视图：中国</h3>
+        <div class="summary">
+          <div><div class="k">真实 Tokens</div><div class="v">1.6M</div><div class="sub">560k · 910k · 92k</div></div>
+          <div><div class="k">总费用</div><div class="v">¥92.30</div><div class="sub">1 个币种 · 含估算</div></div>
+          <div><div class="k">缓存命中率</div><div class="v">61.9%</div><div class="sub">创建 0 · 命中 910k</div></div>
+          <div><div class="k">总请求</div><div class="v">176</div><div class="sub">范围内全部模型</div></div>
+        </div>
+        <table>
+          <thead><tr><th>模型</th><th class="num">Tokens</th><th class="num">请求</th><th class="num">命中</th><th class="num">费用 ⓘ</th></tr></thead>
+          <tbody>
+            <tr><td>Qwen3.8-Max · Qwen</td><td class="num">80k</td><td class="num">24</td><td class="num">28.6%</td><td class="num">≈¥0.40</td></tr>
+            <tr><td>GLM-5.3 · GLM Coding</td><td class="num">860k</td><td class="num">64</td><td class="num">63.4%</td><td class="num">≈¥12.40</td></tr>
+            <tr><td>Kimi K3 · Kimi Coding</td><td class="num">188k</td><td class="num">22</td><td class="num">66.7%</td><td class="num">≈¥4.10</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="view">
+        <h3>视图：海外</h3>
+        <div class="summary">
+          <div><div class="k">真实 Tokens</div><div class="v">240k</div><div class="sub">92k · 120k · 28k</div></div>
+          <div><div class="k">总费用</div><div class="v">$22.80</div><div class="sub">1 个币种 · 含估算</div></div>
+          <div><div class="k">缓存命中率</div><div class="v">58.3%</div><div class="sub">创建 0 · 命中 120k</div></div>
+          <div><div class="k">总请求</div><div class="v">40</div><div class="sub">范围内全部模型</div></div>
+        </div>
+        <table>
+          <thead><tr><th>模型</th><th class="num">Tokens</th><th class="num">请求</th><th class="num">命中</th><th class="num">费用 ⓘ</th></tr></thead>
+          <tbody>
+            <tr><td>Qwen3.8-Max · Qwen</td><td class="num">12k</td><td class="num">6</td><td class="num">20.0%</td><td class="num">≈$0.06</td></tr>
+            <tr><td>GLM-5.3 · GLM Coding</td><td class="num">40k</td><td class="num">4</td><td class="num">73.7%</td><td class="num">未定价</td></tr>
+            <tr><td>Kimi K3 · Kimi Coding</td><td class="num">188k</td><td class="num">30</td><td class="num">66.7%</td><td class="num">≈$0.57</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2 style="margin-top:18px">标注与已知偏差<span class="tag">以下文字不在界面里，仅用于对照</span></h2>
+    <ul class="notes">
+      <li><b>胶囊两段单选</b>：选中段实心 accent 底、深色字；另一段透明底、次要色。点另一段即切换并写设置，点当前段不动作。</li>
+      <li><b>单区场景</b>：只有一个区可用时（MiniMax 单 Key），胶囊里另一段置灰且不可点。</li>
+      <li><b>区域决定「看哪一本账」</b>：预算、已用、明细、四格合计只统计与当前区域币种一致的行；另一币种的历史行仍在 daily.json，切回即恢复。</li>
+      <li><b>金额符号随区域变</b>：卡片金额、预算输入前缀、「本月估算」都取当前区域币种；USD 无价目的套餐不出「本月估算」。</li>
+      <li><b>未定价只显示「未定价」</b>：明细费用列只有这四个字（悬停才有原因），不会出现括号或 "$0"。</li>
+      <li><b>Tokens / 请求也按视图统计</b>：只有存在另一币种的历史行时才会随切换变化；单一币种的历史切换后数字不变。</li>
+      <li><b>卡片下方灰色小字</b>是本稿标注，真实界面没有；表中数值为虚构示例。</li>
+    </ul>
+  </section>
+
+</div>
+<script>
+  const ring = (percent, state) => {
+    const r = 18, c = 2 * Math.PI * r, on = percent / 100 * c
+    const color = state === 'critical' ? 'var(--over)' : 'var(--ok)'
+    return `<svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--track)" stroke-width="4" />
+      <circle cx="20" cy="20" r="${r}" fill="none" stroke="${color}" stroke-width="4"
+        stroke-linecap="round" stroke-dasharray="${on} ${c - on}" transform="rotate(-90 20 20)" />
+    </svg>`
+  }
+  const gauge = (label, percent, state, reset, abs) => `
+    <div class="gauge">
+      <div class="ring">${ring(percent, state)}<span class="ring-label">${label}</span></div>
+      <div class="pct ${state}">${percent.toFixed(1)}%</div>
+      <div class="line">剩余 ${Math.round(100 - percent)}%</div>
+      <div class="line">${reset}</div>
+      <div class="line">${abs}</div>
+    </div>`
+
+  // 两段胶囊；current 是 'cn' | 'global'；disabled 时另一段置灰
+  const capsule = (current, disabled = false) => {
+    const seg = (key, text) => `<button type="button" class="seg" aria-pressed="${current === key}" ${disabled && current !== key ? 'disabled' : ''}>${text}</button>`
+    return `<span class="regions ${disabled ? 'single' : ''}">${seg('cn', '中国')}${seg('global', '海外')}</span>`
+  }
+
+  const subCard = (name, windows, head, caption) => `
+    <div class="card">
+      <div class="head"><span class="name">${name}</span><span class="right">${head}</span></div>
+      <div class="windows" style="grid-template-columns: repeat(${windows.length}, minmax(0,1fr))">
+        ${windows.map((w) => gauge(w[0], w[1], w[2], w[3], w[4])).join('')}
+      </div>
+      ${caption ? `<div class="caption">${caption}</div>` : ''}
+    </div>`
+
+  const apiCard = (name, percent, state, budget, plan, real, spent, head) => `
+    <div class="card">
+      <div class="head"><span class="name">${name}</span><span class="right">${head}</span></div>
+      <div class="api-body">
+        <div class="ring">${ring(percent, state)}<span class="ring-label">已用</span></div>
+        <div class="pct ${state}">${percent.toFixed(1)}%</div>
+        <div class="budget">
+          <span class="k">月度预算</span>
+          <span class="budget-input"><span class="cur">${budget[0]}</span><span class="val">${budget[1]}</span></span>
+        </div>
+      </div>
+      <div class="kv"><span class="k">计划余额</span><span>${plan}</span></div>
+      <div class="kv"><span class="k">真实余额</span><span>${real}</span></div>
+      <div class="kv"><span class="k">本月已花</span><span>${spent}</span></div>
+    </div>`
+
+  const cell = (node, cap) => `<div class="cell">${node}<span class="cap">${cap}</span></div>`
+
+  const W_GLM = [['5h', 42.5, 'normal', '3 小时后', '12-05 07:06'], ['周', 18.2, 'normal', '1 天后', '12-06 06:06']]
+  const W_KIMI = [['5h', 30, 'normal', '3 小时后', '12-05 07:06'], ['周', 12, 'normal', '1 天后', '12-06 06:06']]
+
+  document.getElementById('now').innerHTML = [
+    cell(subCard('GLM Coding', W_GLM, '<span class="caption" style="margin:0"><span style="border:1px solid var(--border);border-radius:6px;padding:0 6px">自动 · 国内</span> [ 订阅 ]</span>', '本月估算 <span class="money">¥12.40</span>'), '现状：三态灰字 + 重复标签'),
+    cell(apiCard('Qwen', 8, 'normal', ['¥', '5.00'], '¥4.60', '—', '¥0.40', '<span class="caption" style="margin:0"><span style="border:1px solid var(--border);border-radius:6px;padding:0 6px">自动 · 国际</span> [ API 用量 ]</span>'), '现状：按量卡同样有重复标签'),
+  ].join('')
+
+  document.getElementById('sub-cn').innerHTML = [
+    cell(subCard('GLM Coding', W_GLM, capsule('cn'), '本月估算 <span class="money">¥12.40</span>'), '中国站 · CNY'),
+    cell(subCard('Kimi Coding', W_KIMI, capsule('cn'), '本月估算 <span class="money">¥4.10</span>'), '中国站 · CNY'),
+    cell(subCard('MiniMax', W_KIMI, capsule('cn', true), '本月估算 <span class="money">¥2.30</span>'), '单区只读：另一段置灰'),
+  ].join('')
+
+  document.getElementById('sub-global').innerHTML = [
+    cell(subCard('GLM Coding', W_GLM, capsule('global'), ''), '海外站 · USD 无价目 → 不显示估算'),
+    cell(subCard('Kimi Coding', W_KIMI, capsule('global'), '本月估算 <span class="money">$0.57</span>'), '海外站 · USD'),
+  ].join('')
+
+  document.getElementById('api').innerHTML = [
+    cell(apiCard('Qwen', 8, 'normal', ['¥', '5.00'], '¥4.60', '—', '¥0.40', capsule('cn')), '中国站 · 预算前缀 ¥'),
+    cell(apiCard('Qwen', 8, 'normal', ['$', '5.00'], '$4.94', '—', '≈$0.06', capsule('global')), '海外站 · 预算前缀 $'),
+    cell(apiCard('DeepSeek', 91.9, 'critical', ['¥', '100.00'], '¥8.10', '¥87.66', '¥91.90', ''), '无区域能力：右侧留空'),
+  ].join('')
+</script>
+</body>
+</html>

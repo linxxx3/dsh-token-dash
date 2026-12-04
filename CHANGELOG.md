@@ -4,6 +4,30 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.6.0-local.5] - 2026-12-05
+
+> 本地构建，未发布
+
+### 中文
+
+#### 修改
+
+**区域切换**
+
+- 卡顶区域改为两段胶囊「中国 / 海外」：选中的一段实心高亮，点另一段即切换；只有一个区可用时另一段置灰不可点。
+- 去掉看板卡片右上角重复的「[ 订阅 ]」「[ API 用量 ]」标签，分区标题已表达。
+- 切换区域后，预算、已用、明细与四格合计只统计当前区域的币种；另一币种的历史行仍在本地账本里，切回即恢复显示。
+
+### English
+
+#### Changes
+
+**Region switch**
+
+- The card region control is now a two-segment pill (China / global): the active segment is filled, clicking the other segment switches, and it is greyed out when only one region is available.
+- Removed the duplicated `[ 订阅 ]` / `[ API 用量 ]` labels from card headers; the section title already says which kind of card it is.
+- Budgets, used amounts, the detail table and the four summary cells now count only rows in the selected region's currency; history in the other currency stays in the local ledger and comes back when you switch back.
+
 ## [2.6.0-local.4] - 2026-12-05
 
 > 本地构建，未发布

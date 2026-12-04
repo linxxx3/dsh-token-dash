@@ -41,12 +41,19 @@ export const summary = {
       usage: { todayTokens: 40_000, monthTokens: 960_000, todayCost: 0.12, monthCost: 22.8, requests: 12 },
     }),
     provider('qwen', 'Qwen', 'api', 'CNY', {
+      // 区域徽标：按量卡同样渲染（v3.24），international key → global
+      regions: ['cn', 'global'],
+      region: 'global',
+      regionSource: 'hint',
       budget: budget(5, 'CNY', 0.4),
       balance: { amount: null, status: 'unsupported', currency: 'CNY', updatedAt: now },
       usage: { todayTokens: 80_000, monthTokens: 480_000, todayCost: 0.04, monthCost: 0.4, requests: 24 },
     }),
     provider('zhipu', 'GLM Coding', 'subscription', 'CNY', {
       canSubscribe: false,
+      regions: ['cn', 'global'],
+      region: 'cn',
+      regionSource: 'hint',
       windows: [
         { key: '5h', usedPercent: 42.5, resetAt: now + 3 * 3600_000 },
         { key: 'week', usedPercent: 18.2, resetAt: now + 26 * 3600_000 },
@@ -54,6 +61,9 @@ export const summary = {
     }),
     provider('moonshot', 'Kimi Coding', 'subscription', 'CNY', {
       canSubscribe: false,
+      regions: ['cn', 'global'],
+      region: 'cn',
+      regionSource: 'default',
       windows: [
         { key: '5h', usedPercent: 30, resetAt: now + 3 * 3600_000 },
         { key: 'week', usedPercent: 12, resetAt: now + 26 * 3600_000 },

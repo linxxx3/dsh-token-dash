@@ -150,5 +150,8 @@
   "手动": "Manual",
   "国内": "China",
   "国际": "Global",
-  "切换区域：自动 / 国内 / 国际": "Switch region: auto / China / global"
+  "切换区域：自动 / 国内 / 国际": "Switch region: auto / China / global",
+  "中国": "China",
+  "海外": "Global",
+  "切换区域：中国 / 海外": "Switch region: China / global"
 }

@@ -209,6 +209,8 @@ export function addRecord(state, record, kindOf = (id) => providerKind(id)) {
       row.reason = price === null ? explainPriceMiss(model) : 'currency-mismatch'
     } else {
       row.priced = true
+      // Issue #3：记录入账时币种，供读取端按币种分视图（旧行无此字段时按 provider 当前币种处理）
+      row.currency = price.currency
       delete row.reason
       row.cost += (
         num(record.input) * price.input +
@@ -463,6 +465,9 @@ export function buildUsage(state, prefs, range, now, providerInfoInput) {
     const kind = resolveProviderKind(state, prefs, providerId, meta)
     const billable = kind === 'api'
     const currency = usageCurrency(providerId, meta, prefs)
+    // Issue #3：切换区域后只看当前币种的账；另一币种的历史行留在 daily.json，切回即恢复
+    const rowCurrency = row.currency === 'USD' || row.currency === 'CNY' ? row.currency : currency
+    if (rowCurrency !== currency) return
     const key = `${providerId}:${modelId}`
     const entry = models.get(key) ?? {
       providerId,
@@ -689,6 +694,9 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
     const kind = resolveProviderKind(state, prefs, providerId, meta)
     const provider = providerMap.get(providerId) ?? providerEmpty(providerId, kind)
     providerMap.set(providerId, provider)
+    // Issue #3：与 buildUsage 同口径——只统计与 provider 当前币种一致的行
+    const rowCurrency = row.currency === 'USD' || row.currency === 'CNY' ? row.currency : provider.currency
+    if (rowCurrency !== provider.currency) return
     const key = `${providerId}:${modelId}`
     const entry = modelsMap.get(key) ?? {
       name: modelId,
@@ -738,6 +746,7 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
     modelsMap.set(key, entry)
     const tokens = num(row.input) + num(row.cacheRead) + num(row.cacheWrite) + num(row.output)
     provider.usage.monthTokens += tokens
+    // Issue #3（方案 B）：上面的币种过滤已保证 rowCurrency === provider.currency，这里只需按形态累加
     provider.usage.monthCost += billable ? num(row.cost) : 0
     // 订阅行的目录价不算支出，但按「本月估算」单独累计，供订阅卡展示（D-02）。
     // Issue #3：订阅行存量 cost 恒 0（REQ-12），不能再读 row.cost；
