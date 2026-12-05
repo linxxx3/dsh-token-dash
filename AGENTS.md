@@ -94,7 +94,7 @@
 - 临时产物、一次性脚本、MCP 输出统一放 `.tmp/`（预览图 `.tmp/preview/`）；不在仓库根或 `src/` 下新建临时文件。
 - E2E 测试脚本与合成 fixture 必须入库；截图、日志、报告、trace 一律忽略。
 - `pnpm-lock.yaml` 必须提交，保证可复现安装。
-- **换行符统一 LF**：`.gitattributes` 声明 `* text=auto eol=lf`，图片等二进制显式 `binary`。仓库内与工作区都用 LF；Windows 上 `core.autocrlf=true` 只影响检出，编辑后如出现整文件 diff，先查 `.gitattributes` 是否被绕过，不要手动改回 CRLF。
+- **换行符统一 LF**：`.gitattributes` 声明 `* text=auto eol=lf`，图片等二进制显式 `binary`。仓库内与工作区都用 LF（已全量归一，blob 与检出均为 LF）。Windows 上若 Git 系统级 `core.autocrlf=true` 把检出改回 CRLF，用 `git config --local core.autocrlf false` 覆盖后重新检出；出现整文件 diff 时先查 `.gitattributes` 是否被绕过，不要手动改回 CRLF。
 
 ## 7. 安全
 
