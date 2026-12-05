@@ -1,0 +1,36 @@
+# 统一换行符：所有平台仓库内与工作区一律 LF
+# 背景：Windows 下 core.autocrlf=true 只对「提交时」做归一，历史上部分文件被以 CRLF 直接入库，
+# 造成同仓 CRLF / LF 混存与「改一行、整文件 diff」的问题。这里用 eol=lf 显式钉死。
+* text=auto eol=lf
+
+# 文本类型显式声明，避免 auto 在无扩展名 / 少见扩展名上误判
+*.js     text eol=lf
+*.mjs    text eol=lf
+*.cjs    text eol=lf
+*.ts     text eol=lf
+*.json   text eol=lf
+*.jsonl  text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.md     text eol=lf
+*.html   text eol=lf
+*.css    text eol=lf
+*.scss   text eol=lf
+*.txt    text eol=lf
+*.patch  text eol=lf
+*.sh     text eol=lf
+LICENSE  text eol=lf
+
+# 二进制：禁止任何换行 / 文本转换
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.webp   binary
+*.tgz    binary
+*.tar.gz binary
+*.zip    binary
+
+# 生成物：不参与 diff 统计，避免噪声
+pnpm-lock.yaml -diff linguist-generated
