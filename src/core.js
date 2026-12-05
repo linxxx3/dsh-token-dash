@@ -497,8 +497,10 @@ export function buildUsage(state, prefs, range, now, providerInfoInput) {
     let rowEstimate = null
     if (!billable) {
       const estimatePrice = resolvePrice(modelId, providerId, ts)
-      entry.estimatePriced = (entry.estimatePriced ?? true) && estimatePrice !== null
-      if (estimatePrice !== null) {
+      // 币种不匹配的报价只等于「没有可用价目」：宁可显示未定价，也不把 CNY 数字写进 USD 桶
+      const estimateUsable = estimatePrice !== null && estimatePrice.mismatch !== true
+      entry.estimatePriced = (entry.estimatePriced ?? true) && estimateUsable
+      if (estimateUsable) {
         rowEstimate = costOf({
           ts, provider: providerId, model: modelId,
           input: row.input, cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output,
@@ -753,7 +755,7 @@ export function buildSummary(state, prefs, now, providerInfoInput, activeProvide
     // 改为与 buildUsage · add 完全同口径——按当日 ts 现算估算，缺价行跳过不计。
     if (!billable) {
       const estimatePrice = resolvePrice(modelId, providerId, dayTs)
-      if (estimatePrice !== null) {
+      if (estimatePrice !== null && estimatePrice.mismatch !== true) {
         provider.usage.monthEstimate += costOf({
           ts: dayTs, provider: providerId, model: modelId,
           input: row.input, cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output,

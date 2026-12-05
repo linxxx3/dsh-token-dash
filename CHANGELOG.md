@@ -4,6 +4,34 @@
 
 This file records the **new features** and **changes** of each release in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.6.1] - 2026-12-06
+
+### 中文
+
+#### 新增
+
+- 价目表支持离线使用：成功拉取过的社区价目表与美元价目表会保存在本地，下次启动即使没有网络，也继续用上一次成功的那份估算，不会一夜之间全变成「未定价」。只有全新安装且首次启动就断网时，才退回内置目录。
+
+#### 修改
+
+- 订阅估算不再把人民币价目按美元显示：美元结算的订阅（OpenCode Go，以及 GLM / Kimi 的海外区）在缺少同币种价目时，明细费用列显示「未定价」，四格总费用与趋势的美元柱不再把人民币数值当成美元汇总，订阅卡的「本月估算」也不再出现。配置了美元单价（`priceOverrides`）或命中美元价目时照旧显示美元估算。
+- 人民币结算的供应商在社区价目表里查不到某个模型时，可以直接使用美元价目表定价，OpenCode Go / MiniMax 这类以美元结算的订阅因此能正常显示美元估算，而不是一直「未定价」。
+- 界面不再出现「人民币金额配 $ 符号」的混合读数：同一张卡、同一行明细的金额与币种保持一致。
+- 设置区「价格表」行会标明当前用的是哪一份：正常联网时不显示额外标注，离线时显示「离线缓存」与拉取时间，退回内置目录时显示「内置目录」。
+
+### English
+
+#### Added
+
+- Offline catalogs: the community price table and the USD (router) price table are now cached locally after a successful fetch, so the next start-up keeps estimating with the last good copy even without a network. Only a brand-new install whose very first start is offline falls back to the built-in catalog.
+
+#### Changes
+
+- Subscription estimates no longer show CNY price-table numbers under a dollar sign: dollar-billed subscriptions (OpenCode Go, plus the global region of GLM / Kimi) show "Unpriced" in the detail table when no same-currency price exists, the total-cost cell and the trend's USD bars no longer sum CNY numbers as USD, and the subscription card no longer prints "Est. this month". USD estimates still appear when a USD price (catalog hit or `priceOverrides`) is available.
+- When a CNY-billed provider has no entry in the community table, the USD price table is now used directly, so dollar-billed subscriptions such as OpenCode Go and MiniMax show dollar estimates instead of staying "Unpriced".
+- No more mixed readings where a CNY amount carries a `$` sign: amounts and currencies now agree within the same card and row.
+- The price-table line in Settings now says which copy is in use: nothing extra when online, "Offline cache" plus the fetch time when the network is down, and "Built-in catalog" when it fell back to the bundled data.
+
 ## [2.6.0] - 2026-12-05
 
 ### 中文

@@ -361,13 +361,54 @@ test('订阅卡 monthEstimate 按当日目录价现算，与明细估算同口�
   // REQ-12 主口径不变：订阅行仍不计入 cost / 预算
   assert.equal(oc.usage.monthCost, 0)
   assert.equal(zhipu.usage.monthCost, 0)
-  // 估算按当日闲时价现算：deepseek-v4.1-flash（别名 deepseek-flash）闲时 1/0.02/4 → 3.04；glm-5.3 8/2/28 → 26
-  assert.equal(oc.usage.monthEstimate, 3.04)
+  // opencode-go 声明 USD，而 deepseek 价目是 CNY（quote.mismatch）：不换算 → 不出估算（Issue #4）
+  // glm-5.3 归属 zhipu / CNY，与 zhipu 自己的 8/2/28 价目一致 → 仍出 26
+  assert.equal(oc.usage.monthEstimate, 0)
   assert.equal(zhipu.usage.monthEstimate, 26)
   // 与 /usage 明细估算完全同口径
   const usage = buildUsage(state, {}, 'all', now, info)
-  assert.equal(usage.models.find((m) => m.providerId === 'opencode-go').estimatedCost, 3.04)
+  assert.equal(usage.models.find((m) => m.providerId === 'opencode-go').estimatedCost, null)
+  assert.equal(usage.models.find((m) => m.providerId === 'opencode-go').estimatedPriced, false)
+  assert.equal(usage.totals.USD.cost, 0)
   assert.equal(usage.models.find((m) => m.providerId === 'zhipu').estimatedCost, 26)
+})
+
+test('币种不匹配的目录价不进订阅估算，USD 桶保持为空（Issue #4）', () => {
+  const state = emptyState()
+  const day = new Date(2026, 10, 24, 10, 0, 0).getTime()
+  // glm-5.3 的价目是 CNY（zhipu 8/2/28），但 provider 是 USD 订阅：报价 mismatch，不可用
+  addRecord(state, { ts: day, provider: 'opencode-go', model: 'glm-5.3', input: 1_000_000, cacheRead: 0, cacheWrite: 0, output: 0 })
+  const info = [{ id: 'opencode-go', kind: 'subscription', currency: 'USD', windows: [] }]
+  const now = new Date(2026, 10, 25, 10, 0, 0).getTime()
+  const usage = buildUsage(state, {}, 'all', now, info)
+  const row = usage.models.find((m) => m.providerId === 'opencode-go')
+  assert.equal(row.estimatedPriced, false)
+  assert.equal(row.estimatedCost, null)
+  // CNY 数字不得冒充 USD：桶里没有金额
+  assert.equal(usage.totals.USD.cost, 0)
+  assert.equal(usage.totals.USD.estimated, 0)
+  assert.equal(buildSummary(state, {}, now, info).providers.find((item) => item.id === 'opencode-go').usage.monthEstimate, 0)
+})
+
+test('USD 订阅命中 USD 价目才出估算，且只进 USD 桶（Issue #4）', () => {
+  const state = emptyState()
+  const day = new Date(2026, 10, 24, 10, 0, 0).getTime()
+  addRecord(state, { ts: day, provider: 'opencode-go', model: 'deepseek-v4.1-flash', input: 1_000_000, cacheRead: 0, cacheWrite: 0, output: 0 })
+  configurePricing({ overrides: { 'opencode-go:deepseek-v4.1-flash': { input: 2, output: 8, currency: 'USD' } } })
+  try {
+    const info = [{ id: 'opencode-go', kind: 'subscription', currency: 'USD', windows: [] }]
+    const now = new Date(2026, 10, 25, 10, 0, 0).getTime()
+    const usage = buildUsage(state, {}, 'all', now, info)
+    const row = usage.models.find((m) => m.providerId === 'opencode-go')
+    assert.equal(row.estimatedPriced, true)
+    assert.equal(row.estimatedCost, 2)
+    assert.equal(row.currency, 'USD')
+    assert.equal(usage.totals.USD.cost, 2)
+    assert.equal(usage.totals.CNY, undefined)
+    assert.equal(buildSummary(state, {}, now, info).providers.find((item) => item.id === 'opencode-go').usage.monthEstimate, 2)
+  } finally {
+    resetPricingForTests()
+  }
 })
 
 test('hide 模式：provider 与模型行整体不出现在 VM', () => {

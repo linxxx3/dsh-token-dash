@@ -141,6 +141,8 @@ const models = [
   model('siliconflow', 'siliconflow', 'deepseek-v4.1-flash', 'deepseek-v4.1-flash', 'api', 'CNY', 1.24, { approximate: false }),
   // 未定价：显示"未定价" + reason tooltip
   model('my-relay', 'my-relay', 'my-private-model', 'my-private-model', 'api', 'CNY', 0, { priced: false, reason: 'no-model-price', requests: 1 }),
+  // Issue #4：USD 订阅行只有 CNY 价目（mismatch）→ estimatedPriced=false，费用列必须显示"未定价"而不是 $ 金额
+  model('opencode-go', 'OpenCode Go', 'glm-5.3', 'GLM-5.3', 'subscription', 'USD', 0, { estimatedCost: null, estimatedPriced: false }),
   // 零消耗：显示 —（不是 ¥0.00）
   model('tencent', 'tencent', 'deepseek-chat', 'deepseek-chat', 'api', 'CNY', 0, {
     priced: 'empty', requests: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0,
@@ -151,7 +153,7 @@ let currentSummary = {
   providers: [...apiProviders, ...subProviders],
   breakdown: { models },
   pricingLinks,
-  catalog: { version: 1, updatedAt: '1793591115', source: 'community-gitee', url: 'https://gitee.com/oyw125/model-price-table' },
+  catalog: { version: 1, updatedAt: '1793591115', source: 'community-gitee', url: 'https://gitee.com/oyw125/model-price-table', origin: 'live', routerOrigin: 'live', fetchedAt: 1793591115000, degraded: false, reason: null },
   showBalance: true,
   version: PKG_VERSION,
   refreshMs: 60000,
@@ -1007,6 +1009,13 @@ try {
   assert.match(await unpricedCell.getAttribute('title'), /无匹配价目/, 'unpriced cell should explain why')
   const emptyCell = board.getByTestId('token-dash-detail-row-tencent-deepseek-chat').getByTestId('token-dash-detail-cost')
   assert.equal((await emptyCell.innerText()).trim(), '—', 'zero-token row must not render ¥0.00')
+  // Issue #4：订阅行没有同币种价目时同样只显示"未定价"，不得把 CNY 数值挂上 $ 符号
+  const subUnpriced = board.getByTestId('token-dash-detail-row-opencode-go-glm-5.3').getByTestId('token-dash-detail-cost')
+  assert.equal((await subUnpriced.innerText()).trim(), '未定价', 'subscription row without a same-currency price must not show an amount')
+  assert.equal((await subUnpriced.innerText()).includes('$'), false, 'unpriced subscription row must not print a $ amount')
+
+  // Issue #5：联网正常时不出降级标注
+  assert.equal(await board.getByTestId('token-dash-catalog-degraded').count(), 0, 'live catalog must not carry a degraded badge')
 
   // 未声明币种的 provider 标「按社区表 CNY」；已声明的（openrouter=USD）不标
   const currencyBadge = board.getByTestId('token-dash-currency-source-siliconflow')

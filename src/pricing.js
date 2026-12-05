@@ -19,6 +19,14 @@ let catalog = loadCatalog(BUNDLED, 'bundled')
 let routerCatalog = { entries: [], currency: 'USD', source: 'router', updatedAt: null }
 let catalogUrl = null
 let communityCache = { at: 0, value: null }
+/** 当前表从哪来：bundled（内置）/ cache（上次成功）/ live（本次联网命中）。 */
+let catalogOrigin = 'bundled'
+let routerOrigin = 'bundled'
+/** 上一次成功拿到社区 / 路由表的时间；内置目录时保持 null。 */
+let catalogFetchedAt = null
+let routerFetchedAt = null
+/** 持久化钩子，由 configurePricing 注入；没有钩子时（单测）跳过写盘。 */
+let persistCatalog = null
 /** `provider:model` / `model` → normalized override quote (set by `configurePricing`). */
 let overrides = new Map()
 /** `(providerId) => 'CNY' | 'USD'`; declared prefs first, registry as fallback. */
@@ -88,7 +96,28 @@ export function resolvePrice(model, provider, ts = Date.now()) {
   }
 
   const matched = resolveMatch(modelId, catalog.entries)
-  if (matched === null) return null
+  // USD provider 命中不到社区表时，路由表本身也是一份有效价源：
+  // 订阅行（OpenCode Go / MiniMax 等）的模型常常不在国内社区表里，但 OpenRouter 有美元价
+  if (matched === null) {
+    if (currency !== 'USD') return null
+    const routed = routerCatalog.entries.find((item) => item.modelId === modelId)
+    if (routed === undefined) return null
+    const routedPrices = effectivePrices(routed, ts)
+    if (routedPrices === null || routedPrices.input === null || routedPrices.output === null) return null
+    return {
+      input: routedPrices.input,
+      cacheRead: routedPrices.cacheRead,
+      cacheWrite: routedPrices.cacheWrite,
+      output: routedPrices.output,
+      currency: 'USD',
+      mismatch: false,
+      confidence: 'exact',
+      approximate: false,
+      catalogModel: routed.modelId,
+      table: 'router',
+      source: 'router',
+    }
+  }
   const table = selectTable(matched.entry, currency)
   const prices = effectivePrices(table.entry, ts)
   if (prices === null || prices.input === null || prices.output === null) return null
@@ -130,6 +159,7 @@ export function configurePricing(input = {}) {
   }
   overrides = next
   if (typeof input.currencyOf === 'function') currencyOf = input.currencyOf
+  if (typeof input.persistCatalog === 'function') persistCatalog = input.persistCatalog
 }
 
 function normalizeOverride(raw) {
@@ -150,7 +180,59 @@ function normalizeOverride(raw) {
   }
 }
 
+/**
+ * 内部 entry → 可落盘的原始形状：正则不入盘（重编译即可），其余价格字段原样保留，
+ * 读回时再经 loadCatalog 归一，保证「写盘—读盘—匹配」与联网路径同源。
+ */
+function storableEntry(entry) {
+  return {
+    modelId: entry.modelId,
+    displayName: entry.displayName,
+    family: entry.family,
+    aliases: entry.aliases,
+    currency: entry.currency,
+    // 峰谷条目 peak/offPeak 同时存在；其余一律平坦价。不能用 != null 判峰谷：
+    // 缓存条目字段缺失时 undefined !== null 会误判成峰谷，展开出空价格而丢整行
+    ...(entry.peak && entry.offPeak
+      ? { peak: entry.peak, offPeak: entry.offPeak }
+      : { prices: entry.prices }),
+  }
+}
+
+/** 联网成功后真正落盘的内容：只存归一化后的模型行，不存原始响应。 */
+function serializableEntries(entries) {
+  return entries.map(storableEntry)
+}
+
+/**
+ * 启动即调用：把上一次成功的价目表读回内存，离线时也能按真实目录估算。
+ * 任何一级失败都不抛错，最终仍可退回内置目录。
+ */
+export function restoreCatalogCache({ community = null, router = null } = {}) {
+  let restored = 0
+  if (community !== null && Array.isArray(community.entries) && community.entries.length > 0) {
+    catalog = loadCatalog({ models: community.entries.map(storableEntry), updatedAt: community.updatedAt ?? null }, community.source ?? 'cache')
+    catalogUrl = community.url ?? null
+    catalogOrigin = 'cache'
+    catalogFetchedAt = typeof community.fetchedAt === 'number' ? community.fetchedAt : null
+    communityCache = { at: catalogFetchedAt ?? 0, value: null }
+    restored += 1
+  }
+  if (router !== null && Array.isArray(router.entries) && router.entries.length > 0) {
+    routerCatalog = loadCatalog({ models: router.entries.map(storableEntry), currency: 'USD' }, 'router')
+    routerOrigin = 'cache'
+    routerFetchedAt = typeof router.fetchedAt === 'number' ? router.fetchedAt : null
+    restored += 1
+  }
+  return restored
+}
+
 export function catalogInfo() {
+  // degraded=true 表示此刻用的不是本次联网拿到的表：缓存或内置，界面上要看得见
+  const degraded = catalogOrigin !== 'live' || routerOrigin !== 'live'
+  const reason = catalogOrigin === 'live' && routerOrigin === 'live'
+    ? null
+    : (catalogOrigin === 'cache' || routerOrigin === 'cache' ? 'offline-cache' : 'bundled-fallback')
   return {
     version: catalog.version ?? null,
     source: catalog.source,
@@ -159,6 +241,12 @@ export function catalogInfo() {
     models: catalog.entries.length,
     routerModels: routerCatalog.entries.length,
     overrides: overrides.size,
+    origin: catalogOrigin,
+    routerOrigin,
+    fetchedAt: catalogFetchedAt,
+    routerFetchedAt,
+    degraded,
+    reason,
   }
 }
 
@@ -187,7 +275,10 @@ export async function loadCommunityPricing({ force = false } = {}) {
       if (parsed.entries.length === 0) throw new Error('empty-catalog')
       catalog = parsed
       catalogUrl = page
+      catalogOrigin = 'live'
+      catalogFetchedAt = Date.now()
       communityCache = { at: Date.now(), value: catalogInfo() }
+      persistCatalog?.('community', { entries: serializableEntries(catalog.entries), currency: catalog.currency, source: catalog.source, updatedAt: catalog.updatedAt, url: page, fetchedAt: catalogFetchedAt })
       return catalogInfo()
     } catch {
       // try next mirror, then keep the bundled catalog
@@ -203,6 +294,9 @@ export async function loadRouterPricing() {
     const parsed = loadCatalog({ models: routerModels(raw), currency: 'USD' }, 'router')
     if (parsed.entries.length > 0) {
       routerCatalog = parsed
+      routerOrigin = 'live'
+      routerFetchedAt = Date.now()
+      persistCatalog?.('router', { entries: serializableEntries(routerCatalog.entries), currency: 'USD', source: 'router', updatedAt: routerCatalog.updatedAt, fetchedAt: routerFetchedAt })
       return true
     }
   } catch {
@@ -216,6 +310,12 @@ export function resetPricingForTests() {
   routerCatalog = { entries: [], currency: 'USD', source: 'router', updatedAt: null }
   catalogUrl = null
   communityCache = { at: 0, value: null }
+  // 上面已把 catalog 重置为内置表，缓存窗口不清会让下一次加载直接复用旧快照
+  catalogOrigin = 'bundled'
+  routerOrigin = 'bundled'
+  catalogFetchedAt = null
+  routerFetchedAt = null
   overrides = new Map()
   currencyOf = (providerId) => providerCurrency(providerId)
+  persistCatalog = null
 }

@@ -72,7 +72,7 @@ window.__ModuleLoader__.load({
     const EN = {
       '当天': 'Today', '近7天': 'Last 7 days', '近30天': 'Last 30 days', '全部': 'All',
       '30秒': '30s', '1分钟': '1m', '5分钟': '5m',
-      '社区': 'Community', '内置兜底': 'Built-in fallback',
+      '社区': 'Community', '内置兜底': 'Built-in fallback', '离线缓存': 'Offline cache', '内置目录': 'Built-in catalog',
       '查询失败': 'Query failed', '套餐查询失败': 'Quota query failed',
       '不限量': 'Unlimited', '自动': 'Auto', '手动': 'Manual', '国内': 'China', '国际': 'Global',
       '中国': 'China', '海外': 'Global', '切换区域：中国 / 海外': 'Switch region: China / global',
@@ -2349,7 +2349,19 @@ window.__ModuleLoader__.load({
               `v${version} · ${tr('价格表')} ${formatCatalogTime(catalog?.updatedAt)}`,
               catalog?.url
                 ? h('a', { href: catalog.url, target: '_blank', rel: 'noopener', style: { ...styles.link, color: T.muted, marginLeft: 4 } }, tr('社区'))
-                : h('span', { style: { marginLeft: 4 } }, sourceLabel(catalog?.source))),
+                : h('span', { style: { marginLeft: 4 } }, sourceLabel(catalog?.source)),
+              // 离线 / 内置时把来源说清楚：此刻的估算用哪份目录算的，用户一眼能分辨
+              catalog?.degraded === true
+                ? h('span', {
+                  'data-testid': 'token-dash-catalog-degraded',
+                  title: catalog?.reason === 'offline-cache'
+                    ? tr('离线启动，使用上一次成功拉取的价目表')
+                    : tr('未能联网，使用内置目录，部分模型会显示未定价'),
+                  style: { marginLeft: 4, color: T.weak },
+                }, catalog?.reason === 'offline-cache'
+                  ? `· ${tr('离线缓存')}${catalog?.fetchedAt ? ` ${formatCatalogTime(catalog.fetchedAt)}` : ''}`
+                  : `· ${tr('内置目录')}`)
+                : null),
             h('span', { style: { flex: 1 } }),
             h('span', {
               'data-testid': 'token-dash-settings-status', role: 'status', 'aria-live': 'polite',

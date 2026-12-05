@@ -7,11 +7,11 @@ import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { buildSummary, buildUsage, emptyState, localMonthKey, num, repriceState, repriceUnpriced, resolveProviderKind, stampProviderKinds } from './src/core.js'
 import { ingest, backfill } from './src/collect.js'
-import { REFRESH_OPTIONS, createFlusher, dataDir, loadPrefs, loadState, logsDir, normalizeCurrencyMap, normalizeOverrides, normalizeRegionMap, recoverState, resolveHome, saveJson, saveMonths } from './src/store.js'
+import { CATALOG_CACHE_NAMES, REFRESH_OPTIONS, createFlusher, dataDir, loadCatalogCache, loadPrefs, loadState, logsDir, normalizeCurrencyMap, normalizeOverrides, normalizeRegionMap, recoverState, resolveHome, saveCatalogCache, saveJson, saveMonths } from './src/store.js'
 import { buildExport, mergeImportDays, validateBundle } from './src/backup.js'
 import { logAdapterEvents, logAdapterFailures, missSignature, readProviders, readSubscriptions, resetRegionPins } from './src/adapters.js'
 import { PROVIDER_SOURCES } from './src/quota-sources.js'
-import { catalogInfo, configurePricing, loadCommunityPricing, loadRouterPricing } from './src/pricing.js'
+import { catalogInfo, configurePricing, loadCommunityPricing, loadRouterPricing, restoreCatalogCache } from './src/pricing.js'
 import { providerCurrency } from './src/providers.js'
 import { clearLog, createLogger, exportLog, pruneLogs } from './src/diagnostics.js'
 import { isNewer, sameBase } from './src/version.js'
@@ -258,7 +258,14 @@ export function apply(ctx) {
   const currencyOf = (id) => prefs?.providerCurrency?.[id] ?? metaOf(id)?.currency ?? providerCurrency(id)
   let pricingConfigLogged = ''
   const applyPricingConfig = () => {
-    configurePricing({ overrides: prefs?.priceOverrides ?? {}, currencyOf })
+    configurePricing({
+      overrides: prefs?.priceOverrides ?? {},
+      currencyOf,
+      // 只有联网成功路径会调用；离线启动不覆盖上一次成功的缓存
+      persistCatalog: (kind, payload) => {
+        void saveCatalogCache(dir, kind, payload, logger).catch(() => {})
+      },
+    })
     const overrides = Object.keys(prefs?.priceOverrides ?? {}).length
     const currencies = Object.keys(prefs?.providerCurrency ?? {}).length
     const signature = `${overrides}/${currencies}`
@@ -299,16 +306,42 @@ export function apply(ctx) {
     }
   }, 'dsh-token-dash: store')
 
-  // 价格表必须先于重算就绪：社区表加载失败时回退已对齐官方价的内置目录。
+  // 价格表必须先于重算就绪。三级回退：本次联网 → 上次成功的盘上缓存 → 内置目录。
   const pricingReady = ready.then(async () => {
+    // 先读缓存，离线重启也能按上一次成功的目录估算，而不是直接跌回 14 个内置模型
+    try {
+      const [community, router] = await Promise.all([
+        loadCatalogCache(dir, 'community', logger),
+        loadCatalogCache(dir, 'router', logger),
+      ])
+      const restored = restoreCatalogCache({ community, router })
+      logger.info('pricing', 'catalog.cache.restore', {
+        community: community !== null,
+        router: router !== null,
+        restored,
+        fetchedAt: community?.fetchedAt ?? null,
+      })
+    } catch (error) {
+      logger.warn('pricing', 'catalog.cache.fail', { message: String(error?.message ?? error) })
+    }
+    applyPricingConfig()
     await Promise.allSettled([
       loadCommunityPricing()
         .then((info) => logger.info('pricing', 'catalog.loaded', info))
         .catch((error) => logger.warn('pricing', 'catalog.fail', { message: String(error?.message ?? error) })),
       loadRouterPricing()
-        .then((ok) => logger.info('pricing', 'router.loaded', { ok }))
+        .then((ok) => {
+          logger.info('pricing', 'router.loaded', { ok })
+          // 联网失败不丢上一次成功的表：缓存已在 restore 阶段载入
+          if (!ok) logger.warn('pricing', 'router.degraded', { origin: catalogInfo().routerOrigin })
+        })
         .catch((error) => logger.warn('pricing', 'router.fail', { message: String(error?.message ?? error) })),
     ])
+    const info = catalogInfo()
+    logger.info('pricing', 'catalog.ready', {
+      source: info.source, origin: info.origin, models: info.models,
+      routerModels: info.routerModels, degraded: info.degraded, reason: info.reason,
+    })
     applyPricingConfig()
   })
 

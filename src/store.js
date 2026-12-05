@@ -319,6 +319,36 @@ export async function saveJson(dir, name, value) {
   await rename(tmp, file)
 }
 
+
+/** 价目表缓存：社区表与路由表各一份，供离线启动复用上一次成功的结果。 */
+export const CATALOG_CACHE_NAMES = { community: 'catalog.cache.json', router: 'router.cache.json' }
+
+/**
+ * 读取价目表缓存。文件缺失或损坏都返回 null（损坏文件改名留证），
+ * 由调用方回退下一级：本次联网结果 → 缓存 → 内置目录。
+ */
+export async function loadCatalogCache(dir, kind, logger) {
+  const name = CATALOG_CACHE_NAMES[kind]
+  if (name === undefined) return null
+  const cached = await readJson(join(dir, name), null, (file, backup) => {
+    logger?.warn('pricing', 'catalog.cache.corrupt', { file, backup })
+  })
+  if (cached === null || typeof cached !== 'object') return null
+  if (!Array.isArray(cached.entries) || cached.entries.length === 0) return null
+  return cached
+}
+
+/** 只由联网成功路径调用：离线启动绝不覆盖上一次成功的缓存。 */
+export async function saveCatalogCache(dir, kind, payload, logger) {
+  const name = CATALOG_CACHE_NAMES[kind]
+  if (name === undefined) return
+  try {
+    await saveJson(dir, name, payload)
+  } catch (error) {
+    logger?.warn('pricing', 'catalog.cache.write-fail', { kind, message: String(error?.message ?? error) })
+  }
+}
+
 export function createFlusher(dir, state, delay = 2000, logger) {
   let timer
   let saving

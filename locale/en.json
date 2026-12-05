@@ -153,5 +153,7 @@
   "切换区域：自动 / 国内 / 国际": "Switch region: auto / China / global",
   "中国": "China",
   "海外": "Global",
-  "切换区域：中国 / 海外": "Switch region: China / global"
+  "切换区域：中国 / 海外": "Switch region: China / global",
+  "离线缓存": "Offline cache",
+  "内置目录": "Built-in catalog"
 }
